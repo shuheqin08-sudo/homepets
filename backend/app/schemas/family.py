@@ -1,0 +1,26 @@
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+
+class FamilyCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class MemberCreate(BaseModel):
+    nickname: str = Field(min_length=1, max_length=50)
+
+
+class MemberResponse(BaseModel):
+    id: int
+    nickname: str
+    role: str
+    avatar_url: str | None
+
+
+class FamilyResponse(BaseModel):
+    id: int
+    name: str
+    owner_id: int
+    created_at: datetime
+    members: list[MemberResponse] = []
