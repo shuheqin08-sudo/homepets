@@ -43,3 +43,14 @@ app/pubspec.lock
 
 # ── Docker ──────────────────────────────────────────
 backend/postgres_data/
+
+# ── Capacitor.js ────────────────────────────────────
+capacitorjs/node_modules/
+capacitorjs/dist/
+capacitorjs/android/.gradle/
+capacitorjs/android/build/
+capacitorjs/android/app/build/
+capacitorjs/android/.idea/
+
+# ── Logs ────────────────────────────────────────────
+*.log
