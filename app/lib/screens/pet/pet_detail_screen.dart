@@ -172,8 +172,8 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // Hatch button
-                  if (_pet.isEgg && _pet.experience >= 30)
+                  // Hatch button (only show for egg owner)
+                  if (_pet.isEgg && _pet.experience >= 30 && _pet.ownerId == ref.read(authProvider).user?.id)
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
@@ -183,8 +183,10 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
                         style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
                       ),
                     ),
-                  if (_pet.isEgg && _pet.experience < 30)
+                  if (_pet.isEgg && _pet.experience < 30 && _pet.ownerId == ref.read(authProvider).user?.id)
                     Text('还需要 ${30 - _pet.experience} 经验才能孵化', style: TextStyle(color: Colors.grey[500])),
+                  if (_pet.isEgg && _pet.ownerId != ref.read(authProvider).user?.id)
+                    Text('只有蛋的主人才能孵化', style: TextStyle(color: Colors.grey[500])),
                 ],
               ),
             ),
