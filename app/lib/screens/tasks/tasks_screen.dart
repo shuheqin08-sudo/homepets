@@ -89,35 +89,43 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   }
 
   Future<void> _submitTask(int taskId) async {
-    final selected = await showDialog<int>(
-      context: context,
-      builder: (ctx) {
-        int? selectedMemberId;
-        return StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('选择完成成员'),
-            content: DropdownButton<int>(
-              isExpanded: true,
-              value: selectedMemberId,
-              hint: const Text('请选择成员'),
-              items: _members.map((m) => DropdownMenuItem(value: m['id'] as int, child: Text(m['nickname']))).toList(),
-              onChanged: (v) => setDialogState(() => selectedMemberId = v),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, selectedMemberId),
-                child: const Text('确定'),
+    final user = ref.read(authProvider).user;
+    final isAdmin = user?.isAdmin == true;
+    int? memberId;
+
+    if (isAdmin) {
+      // Admin selects which member completed the task
+      memberId = await showDialog<int>(
+        context: context,
+        builder: (ctx) {
+          int? selected;
+          return StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: const Text('选择完成成员'),
+              content: DropdownButton<int>(
+                isExpanded: true,
+                value: selected,
+                hint: const Text('请选择成员'),
+                items: _members.map((m) => DropdownMenuItem(value: m['id'] as int, child: Text(m['nickname']))).toList(),
+                onChanged: (v) => setDialogState(() => selected = v),
               ),
-            ],
-          ),
-        );
-      },
-    );
-    if (selected == null) return;
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+                TextButton(onPressed: () => Navigator.pop(ctx, selected), child: const Text('确定')),
+              ],
+            ),
+          );
+        },
+      );
+      if (memberId == null) return;
+    } else {
+      // Non-admin submits for themselves
+      memberId = user!.id;
+    }
+
     try {
       final dio = ref.read(apiClientProvider).dio;
-      await dio.post('/api/tasks/$taskId/completions', data: {'member_id': selected});
+      await dio.post('/api/tasks/$taskId/completions', data: {'member_id': memberId});
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已提交，等待管理员审核')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('提交失败: $e')));
@@ -182,25 +190,35 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                   if (isAdmin && _pendingCompletions.isNotEmpty) ...[
                     const Text('待审核', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
-                    ..._pendingCompletions.map((c) => Card(
-                      color: Colors.amber[50],
-                      child: ListTile(
-                        title: Text('成员 #${c['member_id']} 完成了任务 #${c['task_id']}'),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.check_circle, color: Colors.green),
-                              onPressed: () => _reviewCompletion(c['id'], 'approved'),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.cancel, color: Colors.red),
-                              onPressed: () => _reviewCompletion(c['id'], 'rejected'),
-                            ),
-                          ],
+                    ..._pendingCompletions.map((c) {
+                      final memberName = _members.firstWhere(
+                        (m) => m['id'] == c['member_id'],
+                        orElse: () => {'nickname': '成员${c['member_id']}'},
+                      )['nickname'];
+                      final taskName = _tasks.firstWhere(
+                        (t) => t['id'] == c['task_id'],
+                        orElse: () => {'title': '任务${c['task_id']}'},
+                      )['title'];
+                      return Card(
+                        color: Colors.amber[50],
+                        child: ListTile(
+                          title: Text('$memberName 完成了 "$taskName"'),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.check_circle, color: Colors.green),
+                                onPressed: () => _reviewCompletion(c['id'], 'approved'),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.cancel, color: Colors.red),
+                                onPressed: () => _reviewCompletion(c['id'], 'rejected'),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    )),
+                      );
+                    }),
                     const SizedBox(height: 16),
                   ],
                   // 任务列表
@@ -225,11 +243,11 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (!isAdmin)
-                            FilledButton.tonal(
-                              onPressed: () => _submitTask(task['id']),
-                              child: const Text('完成任务'),
-                            ),
+                          FilledButton.tonal(
+                            onPressed: () => _submitTask(task['id']),
+                            child: const Text('完成任务'),
+                          ),
+                          if (isAdmin) const SizedBox(width: 4),
                           if (isAdmin)
                             IconButton(
                               icon: const Icon(Icons.delete, color: Colors.red, size: 20),
