@@ -11,7 +11,6 @@ class TasksScreen extends ConsumerStatefulWidget {
 
 class _TasksScreenState extends ConsumerState<TasksScreen> {
   List<Map<String, dynamic>> _tasks = [];
-  List<Map<String, dynamic>> _pendingCompletions = [];
   List<Map<String, dynamic>> _members = [];
   bool _loading = false;
 
@@ -33,12 +32,6 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
         _tasks = (tasksResp.data as List).cast<Map<String, dynamic>>();
         _members = (membersResp.data as List).cast<Map<String, dynamic>>();
       });
-      if (user.isAdmin) {
-        final compResp = await dio.get('/api/families/${user.familyId}/completions', queryParameters: {'status': 'pending'});
-        setState(() {
-          _pendingCompletions = (compResp.data as List).cast<Map<String, dynamic>>();
-        });
-      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('加载失败: $e')));
     } finally {
@@ -126,19 +119,9 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     try {
       final dio = ref.read(apiClientProvider).dio;
       await dio.post('/api/tasks/$taskId/completions', data: {'member_id': memberId});
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已提交，等待管理员审核')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('完成成功，积分已加')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('提交失败: $e')));
-    }
-  }
-
-  Future<void> _reviewCompletion(int compId, String status) async {
-    try {
-      final dio = ref.read(apiClientProvider).dio;
-      await dio.put('/api/completions/$compId/review', data: {'status': status});
-      await _loadTasks();
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('操作失败: $e')));
     }
   }
 
@@ -186,41 +169,6 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  // 待审核
-                  if (isAdmin && _pendingCompletions.isNotEmpty) ...[
-                    const Text('待审核', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    ..._pendingCompletions.map((c) {
-                      final memberName = _members.firstWhere(
-                        (m) => m['id'] == c['member_id'],
-                        orElse: () => {'nickname': '成员${c['member_id']}'},
-                      )['nickname'];
-                      final taskName = _tasks.firstWhere(
-                        (t) => t['id'] == c['task_id'],
-                        orElse: () => {'title': '任务${c['task_id']}'},
-                      )['title'];
-                      return Card(
-                        color: Colors.amber[50],
-                        child: ListTile(
-                          title: Text('$memberName 完成了 "$taskName"'),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.check_circle, color: Colors.green),
-                                onPressed: () => _reviewCompletion(c['id'], 'approved'),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.cancel, color: Colors.red),
-                                onPressed: () => _reviewCompletion(c['id'], 'rejected'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }),
-                    const SizedBox(height: 16),
-                  ],
                   // 任务列表
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,

@@ -67,26 +67,17 @@ def test_full_flow(client: TestClient, db: Session) -> None:
     assert task_resp.status_code == 201
     task_id = task_resp.json()["id"]
 
-    # 9. Submit task completion (admin on behalf of self)
+    # 9. Submit task completion (auto-approved, pet fed immediately)
     comp_resp = client.post(f"/api/tasks/{task_id}/completions", headers=headers)
     assert comp_resp.status_code == 201
-    comp_id = comp_resp.json()["id"]
 
-    # 10. Admin reviews and approves → pet should be fed
-    review_resp = client.put(
-        f"/api/completions/{comp_id}/review",
-        json={"status": "approved"},
-        headers=headers,
-    )
-    assert review_resp.status_code == 200
-
-    # 11. Verify pet got exp (80 points added)
+    # 10. Verify pet got exp (80 points added)
     pet_check = client.get(f"/api/families/{family_id}/pets", headers=headers)
     my_pet = next(p for p in pet_check.json() if p["id"] == egg_id)
     assert my_pet["experience"] == 80
     assert my_pet["level"] == 1
 
-    # 12. Update profile
+    # 11. Update profile
     profile_resp = client.put(
         f"/api/users/{admin_id}",
         json={"nickname": "超级爸爸"},
@@ -95,7 +86,7 @@ def test_full_flow(client: TestClient, db: Session) -> None:
     assert profile_resp.status_code == 200
     assert profile_resp.json()["nickname"] == "超级爸爸"
 
-    # 13. Get family with members
+    # 12. Get family with members
     family_check = client.get(f"/api/families/{family_id}", headers=headers)
     assert family_check.status_code == 200
     assert len(family_check.json()["members"]) == 2

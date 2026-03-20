@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 
 from app.core.dependencies import get_current_admin, get_current_user, get_db
@@ -9,7 +9,6 @@ from app.models.task import Task, TaskCompletion
 from app.models.user import User
 from app.schemas.task import (
     CompletionResponse,
-    CompletionReview,
     CompletionSubmit,
     TaskCreate,
     TaskResponse,
@@ -109,18 +108,31 @@ def submit_completion(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权提交此任务")
     # Determine who completed the task
     member_id = current_user.id
-    if body and body.member_id and current_user.role == "admin":
+    if body and body.member_id:
         target = db.get(User, body.member_id)
         if target and target.family_id == current_user.family_id:
             member_id = body.member_id
+    # Auto-approve: directly feed the member's pet
     completion = TaskCompletion(
         task_id=task_id,
         member_id=member_id,
-        status="pending",
+        status="approved",
+        reviewed_at=datetime.now(UTC),
     )
     db.add(completion)
     db.commit()
     db.refresh(completion)
+    # Feed the member's pet
+    pets = db.exec(select(Pet).where(Pet.owner_id == member_id)).all()
+    for pet in pets:
+        pet.experience += task.points
+        if pet.pet_form == "pet":
+            new_level = calculate_level(pet.experience)
+            if new_level != pet.level:
+                pet.level = new_level
+                pet.image_url = get_image(pet.pet_type, new_level)
+        db.add(pet)
+    db.commit()
     return completion
 
 
@@ -130,49 +142,18 @@ def submit_completion(
 )
 def list_completions(
     family_id: int,
-    status_filter: str = Query(default="pending", alias="status"),
     db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
+    current_user: User = Depends(get_current_user),
 ) -> list[TaskCompletion]:
-    if admin.family_id != family_id:
+    if current_user.family_id != family_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权查看")
+    from sqlalchemy import desc
+
+    task_ids = select(Task.id).where(Task.family_id == family_id)
     completions = db.exec(
-        select(TaskCompletion).where(
-            TaskCompletion.status == status_filter,
-        )
+        select(TaskCompletion)
+        .where(TaskCompletion.task_id.in_(task_ids))  # type: ignore[arg-type]
+        .order_by(desc(TaskCompletion.created_at))  # type: ignore[arg-type]
+        .limit(20)
     ).all()
     return list(completions)
-
-
-@router.put("/completions/{completion_id}/review", response_model=CompletionResponse)
-def review_completion(
-    completion_id: int,
-    body: CompletionReview,
-    db: Session = Depends(get_db),
-    admin: User = Depends(get_current_admin),
-) -> TaskCompletion:
-    completion = db.get(TaskCompletion, completion_id)
-    if not completion:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="提交记录不存在")
-    if completion.status != "pending":
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该记录已审核")
-    task = db.get(Task, completion.task_id)
-    if not task or task.family_id != admin.family_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权审核")
-    completion.status = body.status
-    completion.reviewed_at = datetime.now(UTC)
-    db.add(completion)
-    db.commit()
-    db.refresh(completion)
-    # If approved, feed the member's pet
-    if body.status == "approved":
-        pets = db.exec(select(Pet).where(Pet.owner_id == completion.member_id)).all()
-        for pet in pets:
-            pet.experience += task.points
-            new_level = calculate_level(pet.experience)
-            if new_level != pet.level:
-                pet.level = new_level
-                pet.image_url = get_image(pet.pet_type, new_level)
-            db.add(pet)
-        db.commit()
-    return completion

@@ -123,7 +123,7 @@ def test_submit_completion_success(client: TestClient, db: Session) -> None:
     assert response.status_code == 201
     data = response.json()
     assert data["task_id"] == task_id
-    assert data["status"] == "pending"
+    assert data["status"] == "approved"
 
 
 # ── Review Completion ───────────────────────────────────────────
@@ -137,20 +137,13 @@ def test_review_approve_feeds_pet(client: TestClient, db: Session) -> None:
     egg = _get_admin_egg(client, token, family_id)
     assert egg["experience"] == 0
 
-    # Create and complete a task worth 20 points
+    # Create and complete a task worth 20 points (auto-approved, feeds pet)
     task = _create_task(client, token, family_id)
     assert task["points"] == 20
 
     comp_resp = client.post(f"/api/tasks/{task['id']}/completions", headers=headers)
-    comp_id = comp_resp.json()["id"]
-
-    review_resp = client.put(
-        f"/api/completions/{comp_id}/review",
-        json={"status": "approved"},
-        headers=headers,
-    )
-    assert review_resp.status_code == 200
-    assert review_resp.json()["status"] == "approved"
+    assert comp_resp.status_code == 201
+    assert comp_resp.json()["status"] == "approved"
 
     # Check egg gained experience
     pet_check = client.get(f"/api/families/{family_id}/pets", headers=headers)
@@ -158,29 +151,22 @@ def test_review_approve_feeds_pet(client: TestClient, db: Session) -> None:
     assert my_egg["experience"] == 20
 
 
-def test_review_reject_no_feed(client: TestClient, db: Session) -> None:
+def test_completion_auto_feeds_pet(client: TestClient, db: Session) -> None:
     token, family_id, _ = _setup_family(client, db)
     headers = {"Authorization": f"Bearer {token}"}
 
     egg = _get_admin_egg(client, token, family_id)
+    assert egg["experience"] == 0
 
     task = _create_task(client, token, family_id)
-    comp_resp = client.post(f"/api/tasks/{task['id']}/completions", headers=headers)
-    comp_id = comp_resp.json()["id"]
-
-    review_resp = client.put(
-        f"/api/completions/{comp_id}/review",
-        json={"status": "rejected"},
-        headers=headers,
-    )
-    assert review_resp.status_code == 200
+    client.post(f"/api/tasks/{task['id']}/completions", headers=headers)
 
     pet_check = client.get(f"/api/families/{family_id}/pets", headers=headers)
     my_egg = next(p for p in pet_check.json() if p["id"] == egg["id"])
-    assert my_egg["experience"] == 0
+    assert my_egg["experience"] == 20
 
 
-def test_list_completions_pending(client: TestClient, db: Session) -> None:
+def test_list_completions(client: TestClient, db: Session) -> None:
     token, family_id, _ = _setup_family(client, db)
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -196,7 +182,7 @@ def test_list_completions_pending(client: TestClient, db: Session) -> None:
     client.post(f"/api/tasks/{task2['id']}/completions", headers=headers)
 
     response = client.get(
-        f"/api/families/{family_id}/completions?status=pending",
+        f"/api/families/{family_id}/completions",
         headers=headers,
     )
     assert response.status_code == 200
