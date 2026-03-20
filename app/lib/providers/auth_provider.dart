@@ -81,6 +81,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _authService.logout();
     state = const AuthState();
   }
+
+  Future<void> refreshUser() async {
+    try {
+      final user = await _authService.getMe();
+      state = state.copyWith(user: user);
+    } catch (_) {}
+  }
 }
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {

@@ -1,12 +1,43 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/auth_provider.dart';
+import '../../models/pet.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  List<Pet> _pets = [];
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPets();
+  }
+
+  Future<void> _loadPets() async {
+    final user = ref.read(authProvider).user;
+    if (user?.familyId == null) return;
+    setState(() => _loading = true);
+    try {
+      final dio = ref.read(apiClientProvider).dio;
+      final resp = await dio.get('/api/families/${user!.familyId}/pets');
+      setState(() {
+        _pets = (resp.data as List).map((e) => Pet.fromJson(e)).toList();
+      });
+    } catch (_) {}
+    finally {
+      setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
     final user = authState.user;
 
@@ -34,18 +65,91 @@ class HomeScreen extends ConsumerWidget {
                 ],
               ),
             )
-          : const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.pets, size: 80, color: Colors.orange),
-                  SizedBox(height: 16),
-                  Text('家庭宠物', style: TextStyle(fontSize: 18)),
-                  SizedBox(height: 8),
-                  Text('宠物列表将在这里显示'),
-                ],
-              ),
-            ),
+          : _loading
+              ? const Center(child: CircularProgressIndicator())
+              : RefreshIndicator(
+                  onRefresh: _loadPets,
+                  child: _pets.isEmpty
+                      ? ListView(
+                          children: const [
+                            SizedBox(height: 200),
+                            Center(child: Icon(Icons.pets, size: 80, color: Colors.grey)),
+                            SizedBox(height: 16),
+                            Center(child: Text('暂无宠物', style: TextStyle(fontSize: 16, color: Colors.grey))),
+                            SizedBox(height: 8),
+                            Center(child: Text('管理员可在"家庭"页面添加宠物', style: TextStyle(color: Colors.grey))),
+                          ],
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('家庭宠物', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 12),
+                              Expanded(
+                                child: GridView.builder(
+                                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                    childAspectRatio: 0.85,
+                                  ),
+                                  itemCount: _pets.length,
+                                  itemBuilder: (context, index) {
+                                    final pet = _pets[index];
+                                    return Card(
+                                      elevation: 2,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(12),
+                                        child: Column(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(_getPetEmoji(pet.petType), style: const TextStyle(fontSize: 48)),
+                                            const SizedBox(height: 8),
+                                            Text(pet.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                            const SizedBox(height: 4),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: Colors.orange[50],
+                                                borderRadius: BorderRadius.circular(10),
+                                              ),
+                                              child: Text('Lv.${pet.level}', style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            ClipRRect(
+                                              borderRadius: BorderRadius.circular(4),
+                                              child: LinearProgressIndicator(
+                                                value: pet.levelThreshold > 0 ? (pet.experience / pet.levelThreshold).clamp(0.0, 1.0) : 1.0,
+                                                minHeight: 6,
+                                                backgroundColor: Colors.grey[200],
+                                                valueColor: const AlwaysStoppedAnimation(Colors.orange),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text('${pet.experience}/${pet.levelThreshold}', style: TextStyle(fontSize: 11, color: Colors.grey[600])),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
     );
+  }
+
+  String _getPetEmoji(String type) {
+    switch (type) {
+      case 'cat': return '🐱';
+      case 'dog': return '🐶';
+      case 'rabbit': return '🐰';
+      default: return '🐾';
+    }
   }
 }

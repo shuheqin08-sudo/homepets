@@ -33,14 +33,8 @@ class ProfileScreen extends ConsumerWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        user?.nickname ?? '',
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                      ),
-                      Text(
-                        user?.isAdmin == true ? '管理员' : '成员',
-                        style: const TextStyle(color: Colors.grey),
-                      ),
+                      Text(user?.nickname ?? '', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                      Text(user?.isAdmin == true ? '管理员' : '成员', style: const TextStyle(color: Colors.grey)),
                     ],
                   ),
                 ],
@@ -55,18 +49,14 @@ class ProfileScreen extends ConsumerWidget {
                   leading: const Icon(Icons.edit),
                   title: const Text('编辑资料'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    // TODO: Edit profile
-                  },
+                  onTap: () => _editProfile(context, ref),
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: const Icon(Icons.settings),
-                  title: const Text('设置'),
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('关于'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    // TODO: Settings
-                  },
+                  onTap: () => _showAbout(context),
                 ),
                 const Divider(height: 1),
                 ListTile(
@@ -80,6 +70,53 @@ class ProfileScreen extends ConsumerWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  void _editProfile(BuildContext context, WidgetRef ref) {
+    final user = ref.read(authProvider).user;
+    final nicknameCtrl = TextEditingController(text: user?.nickname);
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('编辑资料'),
+        content: TextField(
+          controller: nicknameCtrl,
+          decoration: const InputDecoration(labelText: '昵称'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(
+            onPressed: () async {
+              if (nicknameCtrl.text.isEmpty) return;
+              try {
+                final dio = ref.read(apiClientProvider).dio;
+                await dio.put('/api/users/${user!.id}', data: {'nickname': nicknameCtrl.text});
+                await ref.read(authProvider.notifier).refreshUser();
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('修改成功')));
+              } catch (e) {
+                if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('修改失败: $e')));
+              }
+            },
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAbout(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('关于 HomePets'),
+        content: const Text('家庭宠物养成系统\n版本: 1.0.0\n\n通过任务互动喂养宠物，增进亲子关系。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('确定')),
         ],
       ),
     );

@@ -18,13 +18,13 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/onboarding',
     redirect: (context, state) {
       final isLoggedIn = authState.isAuthenticated;
-      final isAuthRoute = state.matchedLocation == '/login' ||
-          state.matchedLocation == '/register' ||
-          state.matchedLocation == '/onboarding';
+      final loc = state.matchedLocation;
 
-      if (!isLoggedIn && !isAuthRoute) return '/login';
-      if (isLoggedIn && (state.matchedLocation == '/login' || state.matchedLocation == '/register')) {
+      if (isLoggedIn && (loc == '/login' || loc == '/register' || loc == '/onboarding')) {
         return '/home';
+      }
+      if (!isLoggedIn && loc != '/login' && loc != '/register' && loc != '/onboarding') {
+        return '/login';
       }
       return null;
     },
