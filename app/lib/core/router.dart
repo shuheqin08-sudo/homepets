@@ -93,6 +93,36 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 600;
+
+    if (isTablet) {
+      // Pad layout: side navigation rail
+      return Scaffold(
+        body: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: _currentIndex,
+              onDestinationSelected: _onTap,
+              labelType: NavigationRailLabelType.all,
+              leading: const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Icon(Icons.pets, size: 32, color: Colors.orange),
+              ),
+              destinations: const [
+                NavigationRailDestination(icon: Icon(Icons.pets), label: Text('主页')),
+                NavigationRailDestination(icon: Icon(Icons.task), label: Text('任务')),
+                NavigationRailDestination(icon: Icon(Icons.group), label: Text('家庭')),
+                NavigationRailDestination(icon: Icon(Icons.person), label: Text('我的')),
+              ],
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(child: widget.child),
+          ],
+        ),
+      );
+    }
+
+    // Phone layout: bottom navigation
     return Scaffold(
       body: widget.child,
       bottomNavigationBar: BottomNavigationBar(

@@ -89,65 +89,70 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               const Text('家庭宠物', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                               const SizedBox(height: 12),
                               Expanded(
-                                child: GridView.builder(
-                                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 2,
-                                    crossAxisSpacing: 12,
-                                    mainAxisSpacing: 12,
-                                    childAspectRatio: 0.8,
-                                  ),
-                                  itemCount: _pets.length,
-                                  itemBuilder: (context, index) {
-                                    final pet = _pets[index];
-                                    return GestureDetector(
-                                      onTap: () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute(builder: (_) => PetDetailScreen(pet: pet)),
-                                      ).then((_) => _loadPets()),
-                                      child: Card(
-                                        elevation: 2,
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(12),
-                                          child: Column(
-                                            mainAxisAlignment: MainAxisAlignment.center,
-                                            children: [
-                                              Text(pet.emoji ?? '🐾', style: const TextStyle(fontSize: 48)),
-                                              const SizedBox(height: 4),
-                                              Text(pet.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                                              Text(pet.ownerNickname ?? '', style: TextStyle(fontSize: 11, color: Colors.grey[500])),
-                                              const SizedBox(height: 4),
-                                              if (pet.isEgg)
-                                                Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                                  decoration: BoxDecoration(color: Colors.amber[50], borderRadius: BorderRadius.circular(10)),
-                                                  child: const Text('🥚 宠物蛋', style: TextStyle(fontSize: 11, color: Colors.amber)),
-                                                )
-                                              else
-                                                Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                                  decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(10)),
-                                                  child: Text('Lv.${pet.level}', style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
-                                                ),
-                                              const SizedBox(height: 6),
-                                              ClipRRect(
-                                                borderRadius: BorderRadius.circular(4),
-                                                child: LinearProgressIndicator(
-                                                  value: pet.progress,
-                                                  minHeight: 6,
-                                                  backgroundColor: Colors.grey[200],
-                                                  valueColor: const AlwaysStoppedAnimation(Colors.orange),
-                                                ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                pet.isEgg ? '${pet.experience}/${pet.levelThreshold} 孵化' : '${pet.experience}/${pet.levelThreshold ?? "∞"}',
-                                                style: TextStyle(fontSize: 10, color: Colors.grey[500]),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
+                                child: LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final cols = constraints.maxWidth > 600 ? 4 : 2;
+                                    return GridView.builder(
+                                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: cols,
+                                        crossAxisSpacing: 12,
+                                        mainAxisSpacing: 12,
+                                        childAspectRatio: 0.8,
                                       ),
+                                      itemCount: _pets.length,
+                                      itemBuilder: (context, index) {
+                                        final pet = _pets[index];
+                                        return GestureDetector(
+                                          onTap: () => Navigator.push(
+                                            context,
+                                            MaterialPageRoute(builder: (_) => PetDetailScreen(pet: pet)),
+                                          ).then((_) => _loadPets()),
+                                          child: Card(
+                                            elevation: 2,
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(12),
+                                              child: Column(
+                                                mainAxisAlignment: MainAxisAlignment.center,
+                                                children: [
+                                                  Text(pet.emoji ?? '🐾', style: const TextStyle(fontSize: 48)),
+                                                  const SizedBox(height: 4),
+                                                  Text(pet.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                                                  Text(pet.ownerNickname ?? '', style: TextStyle(fontSize: 11, color: Colors.grey[500])),
+                                                  const SizedBox(height: 4),
+                                                  if (pet.isEgg)
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                      decoration: BoxDecoration(color: Colors.amber[50], borderRadius: BorderRadius.circular(10)),
+                                                      child: const Text('🥚 宠物蛋', style: TextStyle(fontSize: 11, color: Colors.amber)),
+                                                    )
+                                                  else
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                      decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(10)),
+                                                      child: Text('Lv.${pet.level}', style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+                                                    ),
+                                                  const SizedBox(height: 6),
+                                                  ClipRRect(
+                                                    borderRadius: BorderRadius.circular(4),
+                                                    child: LinearProgressIndicator(
+                                                      value: pet.progress,
+                                                      minHeight: 6,
+                                                      backgroundColor: Colors.grey[200],
+                                                      valueColor: const AlwaysStoppedAnimation(Colors.orange),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    pet.isEgg ? '${pet.experience}/${pet.levelThreshold} 孵化' : '${pet.experience}/${pet.levelThreshold ?? "∞"}',
+                                                    style: TextStyle(fontSize: 10, color: Colors.grey[500]),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
                                     );
                                   },
                                 ),
