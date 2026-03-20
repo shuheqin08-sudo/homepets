@@ -55,6 +55,7 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)) -> User:
     db.refresh(user)
     # Auto-create family and egg on register
     _ensure_admin_family(db, user)
+    db.refresh(user)
     return user
 
 
