@@ -103,12 +103,14 @@ def hatch_pet(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> PetResponse:
-    """Hatch an egg into a pet. Only the egg owner can hatch."""
+    """Hatch an egg into a pet. Owner or family admin can hatch."""
     pet = db.get(Pet, pet_id)
     if not pet:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="宠物不存在")
-    if pet.owner_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="只有蛋的主人才能孵化")
+    is_owner = pet.owner_id == current_user.id
+    is_family_admin = current_user.role == "admin" and current_user.family_id == pet.family_id
+    if not is_owner and not is_family_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权操作此宠物")
     if pet.pet_form != "egg":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该宠物已经孵化")
     if not can_hatch(pet.experience):
