@@ -10,6 +10,7 @@ from app.models.user import User
 from app.schemas.task import (
     CompletionResponse,
     CompletionReview,
+    CompletionSubmit,
     TaskCreate,
     TaskResponse,
     TaskUpdate,
@@ -97,6 +98,7 @@ def delete_task(
 )
 def submit_completion(
     task_id: int,
+    body: CompletionSubmit | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> TaskCompletion:
@@ -105,9 +107,15 @@ def submit_completion(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="任务不存在")
     if current_user.family_id != task.family_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权提交此任务")
+    # Determine who completed the task
+    member_id = current_user.id
+    if body and body.member_id and current_user.role == "admin":
+        target = db.get(User, body.member_id)
+        if target and target.family_id == current_user.family_id:
+            member_id = body.member_id
     completion = TaskCompletion(
         task_id=task_id,
-        member_id=current_user.id,
+        member_id=member_id,
         status="pending",
     )
     db.add(completion)

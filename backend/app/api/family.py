@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 
+from app.api.pet import auto_create_egg
 from app.core.dependencies import get_current_admin, get_current_user, get_db
 from app.models.family import Family
 from app.models.user import User
@@ -42,6 +43,8 @@ def create_family(
     admin.family_id = family.id
     db.add(admin)
     db.commit()
+    # Auto-create egg for admin
+    auto_create_egg(db, family.id, admin.id)
     return _build_family_response(family, db)
 
 
@@ -81,6 +84,8 @@ def add_member(
     db.add(member)
     db.commit()
     db.refresh(member)
+    # Auto-create egg for new member
+    auto_create_egg(db, family_id, member.id)  # type: ignore[arg-type]
     return member
 
 

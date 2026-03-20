@@ -6,7 +6,6 @@ from app.models.user import User
 
 
 def _setup_family(client: TestClient, db: Session) -> tuple[str, int, int]:
-    """Create admin, login, create family, add child. Return (token, family_id, child_id)."""
     admin = User(
         phone="13800000001",
         password_hash=hash_password("testpass123"),
@@ -34,119 +33,126 @@ def _setup_family(client: TestClient, db: Session) -> tuple[str, int, int]:
     return token, family_id, child_id
 
 
-# ── Create Pet ──────────────────────────────────────────────────
-
-
-def test_create_pet_success(client: TestClient, db: Session) -> None:
-    token, family_id, child_id = _setup_family(client, db)
+def _get_pets(client: TestClient, token: str, family_id: int) -> list[dict]:
     headers = {"Authorization": f"Bearer {token}"}
-    response = client.post(
-        "/api/pets",
-        json={"name": "咪咪", "pet_type": "cat", "owner_id": child_id},
+    resp = client.get(f"/api/families/{family_id}/pets", headers=headers)
+    return resp.json()
+
+
+# ── Auto Egg Creation ──────────────────────────────────────────
+
+
+def test_auto_egg_on_family_create(client: TestClient, db: Session) -> None:
+    token, family_id, _ = _setup_family(client, db)
+    pets = _get_pets(client, token, family_id)
+    admin_eggs = [p for p in pets if p["pet_form"] == "egg" and p["owner_nickname"] == "管理员"]
+    assert len(admin_eggs) == 1
+    assert admin_eggs[0]["pet_type"] == "egg"
+    assert admin_eggs[0]["name"] == "宠物蛋"
+
+
+def test_auto_egg_on_add_member(client: TestClient, db: Session) -> None:
+    token, family_id, _ = _setup_family(client, db)
+    pets = _get_pets(client, token, family_id)
+    child_eggs = [p for p in pets if p["pet_form"] == "egg" and p["owner_nickname"] == "小明"]
+    assert len(child_eggs) == 1
+
+
+def test_list_pets_shows_owner(client: TestClient, db: Session) -> None:
+    token, family_id, _ = _setup_family(client, db)
+    pets = _get_pets(client, token, family_id)
+    for pet in pets:
+        assert "owner_nickname" in pet
+        assert pet["owner_nickname"] is not None
+
+
+# ── Hatch ───────────────────────────────────────────────────────
+
+
+def test_hatch_egg_success(client: TestClient, db: Session) -> None:
+    token, family_id, _ = _setup_family(client, db)
+    headers = {"Authorization": f"Bearer {token}"}
+    pets = _get_pets(client, token, family_id)
+    egg = [p for p in pets if p["pet_form"] == "egg"][0]
+
+    client.post(f"/api/pets/{egg['id']}/feed", json={"points": 30}, headers=headers)
+    resp = client.post(
+        f"/api/pets/{egg['id']}/hatch",
+        json={"pet_type": "cat", "name": "咪咪"},
         headers=headers,
     )
-    assert response.status_code == 201
-    data = response.json()
-    assert data["name"] == "咪咪"
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["pet_form"] == "pet"
     assert data["pet_type"] == "cat"
-    assert data["level"] == 1
-    assert data["experience"] == 0
-    assert data["owner_id"] == child_id
-    assert data["family_id"] == family_id
-    assert data["image_url"] is not None
-    assert data["level_threshold"] == 100
-
-
-def test_create_pet_invalid_type(client: TestClient, db: Session) -> None:
-    token, _, child_id = _setup_family(client, db)
-    headers = {"Authorization": f"Bearer {token}"}
-    response = client.post(
-        "/api/pets",
-        json={"name": "未知", "pet_type": "dragon", "owner_id": child_id},
-        headers=headers,
-    )
-    assert response.status_code == 422
-
-
-def test_create_pet_unauthenticated(client: TestClient, db: Session) -> None:
-    _, _, child_id = _setup_family(client, db)
-    response = client.post(
-        "/api/pets",
-        json={"name": "咪咪", "pet_type": "cat", "owner_id": child_id},
-    )
-    assert response.status_code == 401
-
-
-# ── List Pets ───────────────────────────────────────────────────
-
-
-def test_list_pets_success(client: TestClient, db: Session) -> None:
-    token, family_id, child_id = _setup_family(client, db)
-    headers = {"Authorization": f"Bearer {token}"}
-    client.post(
-        "/api/pets",
-        json={"name": "咪咪", "pet_type": "cat", "owner_id": child_id},
-        headers=headers,
-    )
-    client.post(
-        "/api/pets",
-        json={"name": "旺财", "pet_type": "dog", "owner_id": child_id},
-        headers=headers,
-    )
-    response = client.get(f"/api/families/{family_id}/pets", headers=headers)
-    assert response.status_code == 200
-    pets = response.json()
-    assert len(pets) == 2
-
-
-# ── Feed Pet ────────────────────────────────────────────────────
-
-
-def test_feed_pet_success(client: TestClient, db: Session) -> None:
-    token, _, child_id = _setup_family(client, db)
-    headers = {"Authorization": f"Bearer {token}"}
-    create_resp = client.post(
-        "/api/pets",
-        json={"name": "咪咪", "pet_type": "cat", "owner_id": child_id},
-        headers=headers,
-    )
-    pet_id = create_resp.json()["id"]
-    response = client.post(f"/api/pets/{pet_id}/feed", json={"points": 50}, headers=headers)
-    assert response.status_code == 200
-    data = response.json()
-    assert data["experience"] == 50
+    assert data["name"] == "咪咪"
     assert data["level"] == 1
 
 
-def test_feed_pet_level_up(client: TestClient, db: Session) -> None:
-    token, _, child_id = _setup_family(client, db)
+def test_hatch_insufficient_exp(client: TestClient, db: Session) -> None:
+    token, family_id, _ = _setup_family(client, db)
     headers = {"Authorization": f"Bearer {token}"}
-    create_resp = client.post(
-        "/api/pets",
-        json={"name": "咪咪", "pet_type": "cat", "owner_id": child_id},
+    pets = _get_pets(client, token, family_id)
+    egg = [p for p in pets if p["pet_form"] == "egg"][0]
+
+    client.post(f"/api/pets/{egg['id']}/feed", json={"points": 10}, headers=headers)
+    resp = client.post(
+        f"/api/pets/{egg['id']}/hatch",
+        json={"pet_type": "cat", "name": "咪咪"},
         headers=headers,
     )
-    pet_id = create_resp.json()["id"]
-    response = client.post(f"/api/pets/{pet_id}/feed", json={"points": 150}, headers=headers)
-    assert response.status_code == 200
-    data = response.json()
-    assert data["experience"] == 150
+    assert resp.status_code == 400
+
+
+def test_hatch_already_hatched(client: TestClient, db: Session) -> None:
+    token, family_id, _ = _setup_family(client, db)
+    headers = {"Authorization": f"Bearer {token}"}
+    pets = _get_pets(client, token, family_id)
+    egg = [p for p in pets if p["pet_form"] == "egg"][0]
+
+    client.post(f"/api/pets/{egg['id']}/feed", json={"points": 30}, headers=headers)
+    client.post(
+        f"/api/pets/{egg['id']}/hatch",
+        json={"pet_type": "cat", "name": "咪咪"},
+        headers=headers,
+    )
+    resp = client.post(
+        f"/api/pets/{egg['id']}/hatch",
+        json={"pet_type": "dog", "name": "旺财"},
+        headers=headers,
+    )
+    assert resp.status_code == 400
+
+
+# ── Feed ────────────────────────────────────────────────────────
+
+
+def test_feed_egg_increases_exp(client: TestClient, db: Session) -> None:
+    token, family_id, _ = _setup_family(client, db)
+    headers = {"Authorization": f"Bearer {token}"}
+    pets = _get_pets(client, token, family_id)
+    egg = [p for p in pets if p["pet_form"] == "egg"][0]
+
+    resp = client.post(f"/api/pets/{egg['id']}/feed", json={"points": 20}, headers=headers)
+    assert resp.status_code == 200
+    assert resp.json()["experience"] == 20
+    assert resp.json()["pet_form"] == "egg"
+
+
+def test_feed_pet_levels_up(client: TestClient, db: Session) -> None:
+    token, family_id, _ = _setup_family(client, db)
+    headers = {"Authorization": f"Bearer {token}"}
+    pets = _get_pets(client, token, family_id)
+    egg = [p for p in pets if p["pet_form"] == "egg"][0]
+
+    client.post(f"/api/pets/{egg['id']}/feed", json={"points": 30}, headers=headers)
+    client.post(
+        f"/api/pets/{egg['id']}/hatch",
+        json={"pet_type": "cat", "name": "咪咪"},
+        headers=headers,
+    )
+    resp = client.post(f"/api/pets/{egg['id']}/feed", json={"points": 100}, headers=headers)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["experience"] == 100
     assert data["level"] == 2
-    assert data["image_url"] == "assets/pets/cat_2.png"
-    assert data["level_threshold"] == 250
-
-
-def test_feed_pet_max_level(client: TestClient, db: Session) -> None:
-    token, _, child_id = _setup_family(client, db)
-    headers = {"Authorization": f"Bearer {token}"}
-    create_resp = client.post(
-        "/api/pets",
-        json={"name": "咪咪", "pet_type": "cat", "owner_id": child_id},
-        headers=headers,
-    )
-    pet_id = create_resp.json()["id"]
-    response = client.post(f"/api/pets/{pet_id}/feed", json={"points": 5000}, headers=headers)
-    assert response.status_code == 200
-    data = response.json()
-    assert data["level"] == 5
-    assert data["next_level_image"] is None

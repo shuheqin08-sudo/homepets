@@ -2,25 +2,31 @@ class Pet {
   final int id;
   final String name;
   final String petType;
+  final String petForm;
   final int level;
   final int experience;
   final String? imageUrl;
   final int ownerId;
+  final String? ownerNickname;
   final int familyId;
-  final int levelThreshold;
+  final int? levelThreshold;
   final String? nextLevelImage;
+  final String? emoji;
 
   Pet({
     required this.id,
     required this.name,
     required this.petType,
+    required this.petForm,
     required this.level,
     required this.experience,
     this.imageUrl,
     required this.ownerId,
+    this.ownerNickname,
     required this.familyId,
-    required this.levelThreshold,
+    this.levelThreshold,
     this.nextLevelImage,
+    this.emoji,
   });
 
   factory Pet.fromJson(Map<String, dynamic> json) {
@@ -28,18 +34,23 @@ class Pet {
       id: json['id'] as int,
       name: json['name'] as String,
       petType: json['pet_type'] as String,
+      petForm: json['pet_form'] as String? ?? 'pet',
       level: json['level'] as int,
       experience: json['experience'] as int,
       imageUrl: json['image_url'] as String?,
       ownerId: json['owner_id'] as int,
+      ownerNickname: json['owner_nickname'] as String?,
       familyId: json['family_id'] as int,
-      levelThreshold: json['level_threshold'] as int,
+      levelThreshold: json['level_threshold'] as int?,
       nextLevelImage: json['next_level_image'] as String?,
+      emoji: json['emoji'] as String?,
     );
   }
 
+  bool get isEgg => petForm == 'egg';
+
   double get progress {
-    if (levelThreshold == 0) return 1.0;
-    return experience / levelThreshold;
+    if (levelThreshold == null || levelThreshold == 0) return 1.0;
+    return (experience / levelThreshold!).clamp(0.0, 1.0);
   }
 }

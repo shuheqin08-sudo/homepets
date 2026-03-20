@@ -30,6 +30,10 @@ class CompletionReview(BaseModel):
     status: str = Field(pattern="^(approved|rejected)$")
 
 
+class CompletionSubmit(BaseModel):
+    member_id: int | None = None  # If None, uses current user
+
+
 class CompletionResponse(BaseModel):
     id: int
     task_id: int

@@ -1,7 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<resources>
-    <string name="app_name">homepets</string>
-    <string name="title_activity_main">homepets</string>
-    <string name="package_name">com.homepets.homepets</string>
-    <string name="custom_url_scheme">com.homepets.homepets</string>
-</resources>

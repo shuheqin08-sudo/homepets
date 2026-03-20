@@ -130,6 +130,13 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
           SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'cat'), child: const Text('🐱 猫咪')),
           SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'dog'), child: const Text('🐶 小狗')),
           SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'rabbit'), child: const Text('🐰 兔子')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'bird'), child: const Text('🐦 小鸟')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'turtle'), child: const Text('🐢 乌龟')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'hamster'), child: const Text('🐹 仓鼠')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'fish'), child: const Text('🐠 小鱼')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'fox'), child: const Text('🦊 狐狸')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'panda'), child: const Text('🐼 熊猫')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'dragon'), child: const Text('🐉 小龙')),
         ],
       ),
     );
@@ -208,9 +215,9 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                     ),
                   ..._pets.map((pet) => Card(
                     child: ListTile(
-                      leading: Text(_getPetEmoji(pet.petType), style: const TextStyle(fontSize: 28)),
+                      leading: Text(pet.emoji ?? '🐾', style: const TextStyle(fontSize: 28)),
                       title: Text(pet.name),
-                      subtitle: Text('Lv.${pet.level}  经验: ${pet.experience}/${pet.levelThreshold}'),
+                      subtitle: Text('${pet.ownerNickname ?? ""} · ${pet.isEgg ? "🥚 宠物蛋" : "Lv.${pet.level}"}  经验: ${pet.experience}/${pet.levelThreshold ?? "∞"}'),
                     ),
                   )),
                 ],

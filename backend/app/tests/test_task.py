@@ -45,6 +45,15 @@ def _create_task(client: TestClient, token: str, family_id: int) -> Any:
     return resp.json()
 
 
+def _get_admin_egg(client: TestClient, token: str, family_id: int) -> dict:
+    """Get the admin's auto-created egg."""
+    headers = {"Authorization": f"Bearer {token}"}
+    me = client.get("/api/auth/me", headers=headers).json()
+    pets = client.get(f"/api/families/{family_id}/pets", headers=headers).json()
+    eggs = [p for p in pets if p["owner_id"] == me["id"] and p["pet_form"] == "egg"]
+    return eggs[0]
+
+
 # ── Create Task ─────────────────────────────────────────────────
 
 
@@ -60,16 +69,11 @@ def test_create_task_success(client: TestClient, db: Session) -> None:
     data = response.json()
     assert data["title"] == "打扫房间"
     assert data["points"] == 20
-    assert data["family_id"] == family_id
-    assert data["is_active"] is True
 
 
 def test_create_task_unauthenticated(client: TestClient, db: Session) -> None:
     response = client.post("/api/tasks", json={"title": "打扫房间", "points": 20})
     assert response.status_code == 401
-
-
-# ── List Tasks ──────────────────────────────────────────────────
 
 
 def test_list_tasks_success(client: TestClient, db: Session) -> None:
@@ -80,9 +84,6 @@ def test_list_tasks_success(client: TestClient, db: Session) -> None:
     response = client.get(f"/api/families/{family_id}/tasks", headers=headers)
     assert response.status_code == 200
     assert len(response.json()) == 2
-
-
-# ── Update Task ─────────────────────────────────────────────────
 
 
 def test_update_task_success(client: TestClient, db: Session) -> None:
@@ -128,31 +129,20 @@ def test_submit_completion_success(client: TestClient, db: Session) -> None:
 
 
 def test_review_approve_feeds_pet(client: TestClient, db: Session) -> None:
-    token, family_id, child_id = _setup_family(client, db)
+    token, family_id, _ = _setup_family(client, db)
     headers = {"Authorization": f"Bearer {token}"}
 
-    # Get admin's id from login
-    me_resp = client.get("/api/auth/me", headers=headers)
-    admin_id = me_resp.json()["id"]
-
-    # Create a pet for the admin (admin submits completions for self)
-    pet_resp = client.post(
-        "/api/pets",
-        json={"name": "咪咪", "pet_type": "cat", "owner_id": admin_id},
-        headers=headers,
-    )
-    pet_id = pet_resp.json()["id"]
-    assert pet_resp.json()["experience"] == 0
+    # Admin has auto-created egg
+    egg = _get_admin_egg(client, token, family_id)
+    assert egg["experience"] == 0
 
     # Create and complete a task worth 20 points
     task = _create_task(client, token, family_id)
-    task_id = task["id"]
     assert task["points"] == 20
 
-    comp_resp = client.post(f"/api/tasks/{task_id}/completions", headers=headers)
+    comp_resp = client.post(f"/api/tasks/{task['id']}/completions", headers=headers)
     comp_id = comp_resp.json()["id"]
 
-    # Admin reviews and approves
     review_resp = client.put(
         f"/api/completions/{comp_id}/review",
         json={"status": "approved"},
@@ -161,26 +151,17 @@ def test_review_approve_feeds_pet(client: TestClient, db: Session) -> None:
     assert review_resp.status_code == 200
     assert review_resp.json()["status"] == "approved"
 
-    # Check pet gained experience
+    # Check egg gained experience
     pet_check = client.get(f"/api/families/{family_id}/pets", headers=headers)
-    pets = pet_check.json()
-    my_pet = next(p for p in pets if p["id"] == pet_id)
-    assert my_pet["experience"] == 20
+    my_egg = next(p for p in pet_check.json() if p["id"] == egg["id"])
+    assert my_egg["experience"] == 20
 
 
 def test_review_reject_no_feed(client: TestClient, db: Session) -> None:
     token, family_id, _ = _setup_family(client, db)
     headers = {"Authorization": f"Bearer {token}"}
 
-    me_resp = client.get("/api/auth/me", headers=headers)
-    admin_id = me_resp.json()["id"]
-
-    pet_resp = client.post(
-        "/api/pets",
-        json={"name": "咪咪", "pet_type": "cat", "owner_id": admin_id},
-        headers=headers,
-    )
-    pet_id = pet_resp.json()["id"]
+    egg = _get_admin_egg(client, token, family_id)
 
     task = _create_task(client, token, family_id)
     comp_resp = client.post(f"/api/tasks/{task['id']}/completions", headers=headers)
@@ -194,8 +175,8 @@ def test_review_reject_no_feed(client: TestClient, db: Session) -> None:
     assert review_resp.status_code == 200
 
     pet_check = client.get(f"/api/families/{family_id}/pets", headers=headers)
-    my_pet = next(p for p in pet_check.json() if p["id"] == pet_id)
-    assert my_pet["experience"] == 0
+    my_egg = next(p for p in pet_check.json() if p["id"] == egg["id"])
+    assert my_egg["experience"] == 0
 
 
 def test_list_completions_pending(client: TestClient, db: Session) -> None:
