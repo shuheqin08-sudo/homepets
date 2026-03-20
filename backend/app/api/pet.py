@@ -147,7 +147,7 @@ def feed_pet(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="宠物不存在")
     if current_user.family_id != pet.family_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权操作此宠物")
-    pet.experience += body.points
+    pet.experience = max(0, pet.experience + body.points)
     if pet.pet_form == "pet":
         new_level = calculate_level(pet.experience)
         if new_level != pet.level:

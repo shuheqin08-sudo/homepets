@@ -4,6 +4,16 @@ import '../../providers/auth_provider.dart';
 import '../../models/pet.dart';
 import '../pet/pet_detail_screen.dart';
 
+// Sample pets for guest mode
+final List<Pet> _samplePets = [
+  Pet(id: -1, name: '咪咪', petType: 'cat', petForm: 'pet', level: 3, experience: 250, ownerId: 0, familyId: 0, levelThreshold: 500, nextLevelImage: null, emoji: '🐱'),
+  Pet(id: -2, name: '旺财', petType: 'dog', petForm: 'pet', level: 2, experience: 150, ownerId: 0, familyId: 0, levelThreshold: 250, nextLevelImage: null, emoji: '🐶'),
+  Pet(id: -3, name: '小白', petType: 'rabbit', petForm: 'pet', level: 4, experience: 600, ownerId: 0, familyId: 0, levelThreshold: 1000, nextLevelImage: null, emoji: '🐰'),
+  Pet(id: -4, name: '小翠', petType: 'bird', petForm: 'pet', level: 1, experience: 50, ownerId: 0, familyId: 0, levelThreshold: 100, nextLevelImage: null, emoji: '🐦'),
+  Pet(id: -5, name: '龟仙人', petType: 'turtle', petForm: 'pet', level: 5, experience: 1200, ownerId: 0, familyId: 0, levelThreshold: null, nextLevelImage: null, emoji: '🐢'),
+  Pet(id: -6, name: '小金', petType: 'fish', petForm: 'pet', level: 2, experience: 180, ownerId: 0, familyId: 0, levelThreshold: 250, nextLevelImage: null, emoji: '🐠'),
+];
+
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -41,6 +51,74 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
     final user = authState.user;
+    final isLoggedIn = authState.isAuthenticated;
+    final isTablet = MediaQuery.sizeOf(context).shortestSide >= 600;
+
+    // Guest mode: show 6 sample pets
+    if (!isLoggedIn) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('HomePets')),
+        body: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('宠物展示', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text('登录后可创建自己的宠物', style: TextStyle(fontSize: 13, color: Colors.grey[500])),
+              const SizedBox(height: 12),
+              Expanded(
+                child: GridView.builder(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: isTablet ? 3 : 2,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 0.85,
+                  ),
+                  itemCount: _samplePets.length,
+                  itemBuilder: (context, index) {
+                    final pet = _samplePets[index];
+                    return Card(
+                      elevation: 2,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(pet.emoji ?? '🐾', style: TextStyle(fontSize: isTablet ? 64 : 48)),
+                            const SizedBox(height: 4),
+                            Text(pet.name, style: TextStyle(fontSize: isTablet ? 18 : 15, fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(10)),
+                              child: Text('Lv.${pet.level}', style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+                            ),
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: pet.progress,
+                                minHeight: 6,
+                                backgroundColor: Colors.grey[200],
+                                valueColor: const AlwaysStoppedAnimation(Colors.orange),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text('${pet.experience}/${pet.levelThreshold ?? "∞"}', style: TextStyle(fontSize: 10, color: Colors.grey[500])),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(

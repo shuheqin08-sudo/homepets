@@ -122,10 +122,10 @@ def submit_completion(
     db.add(completion)
     db.commit()
     db.refresh(completion)
-    # Feed the member's pet
+    # Feed the member's pet (supports negative points)
     pets = db.exec(select(Pet).where(Pet.owner_id == member_id)).all()
     for pet in pets:
-        pet.experience += task.points
+        pet.experience = max(0, pet.experience + task.points)
         if pet.pet_form == "pet":
             new_level = calculate_level(pet.experience)
             if new_level != pet.level:

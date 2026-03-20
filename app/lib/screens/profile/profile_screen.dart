@@ -10,6 +10,31 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
     final user = authState.user;
+    final isLoggedIn = authState.isAuthenticated;
+
+    if (!isLoggedIn) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('我的')),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const CircleAvatar(radius: 40, backgroundColor: Colors.orange, child: Icon(Icons.person, size: 40, color: Colors.white)),
+              const SizedBox(height: 16),
+              const Text('未登录', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              const Text('登录后可管理家庭和宠物', style: TextStyle(color: Colors.grey)),
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed: () => context.go('/login'),
+                icon: const Icon(Icons.login),
+                label: const Text('登录 / 注册'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('个人中心')),
@@ -24,10 +49,7 @@ class ProfileScreen extends ConsumerWidget {
                   CircleAvatar(
                     radius: 32,
                     backgroundColor: Colors.orange[100],
-                    child: Text(
-                      user?.nickname.substring(0, 1) ?? '?',
-                      style: const TextStyle(fontSize: 24),
-                    ),
+                    child: Text(user?.nickname.substring(0, 1) ?? '?', style: const TextStyle(fontSize: 24)),
                   ),
                   const SizedBox(width: 16),
                   Column(
@@ -64,7 +86,7 @@ class ProfileScreen extends ConsumerWidget {
                   title: const Text('退出登录', style: TextStyle(color: Colors.red)),
                   onTap: () async {
                     await ref.read(authProvider.notifier).logout();
-                    if (context.mounted) context.go('/login');
+                    if (context.mounted) context.go('/home');
                   },
                 ),
               ],
@@ -78,15 +100,11 @@ class ProfileScreen extends ConsumerWidget {
   void _editProfile(BuildContext context, WidgetRef ref) {
     final user = ref.read(authProvider).user;
     final nicknameCtrl = TextEditingController(text: user?.nickname);
-
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('编辑资料'),
-        content: TextField(
-          controller: nicknameCtrl,
-          decoration: const InputDecoration(labelText: '昵称'),
-        ),
+        content: TextField(controller: nicknameCtrl, decoration: const InputDecoration(labelText: '昵称')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
           TextButton(
@@ -115,9 +133,7 @@ class ProfileScreen extends ConsumerWidget {
       builder: (ctx) => AlertDialog(
         title: const Text('关于 HomePets'),
         content: const Text('家庭宠物养成系统\n版本: 1.0.0\n\n通过任务互动喂养宠物，增进亲子关系。'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('确定')),
-        ],
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('确定'))],
       ),
     );
   }

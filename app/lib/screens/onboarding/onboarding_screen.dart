@@ -35,7 +35,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _finish() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(ApiConstants.onboardingKey, true);
-    if (mounted) context.go('/login');
+    if (mounted) context.go('/home');
   }
 
   @override

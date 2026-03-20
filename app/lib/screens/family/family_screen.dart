@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/pet.dart';
+import '../pet/pet_detail_screen.dart';
 
 class FamilyScreen extends ConsumerStatefulWidget {
   const FamilyScreen({super.key});
@@ -112,6 +113,26 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
     final authState = ref.watch(authProvider);
     final user = authState.user;
     final isAdmin = user?.isAdmin == true;
+    final isLoggedIn = authState.isAuthenticated;
+
+    // Guest mode
+    if (!isLoggedIn) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('我的家庭')),
+        body: const Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.family_restroom, size: 80, color: Colors.grey),
+              SizedBox(height: 16),
+              Text('登录后可创建家庭组', style: TextStyle(fontSize: 18, color: Colors.grey)),
+              SizedBox(height: 8),
+              Text('添加家庭成员，一起养宠物', style: TextStyle(color: Colors.grey)),
+            ],
+          ),
+        ),
+      );
+    }
 
     if (user?.familyId == null) {
       return Scaffold(
@@ -182,6 +203,8 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                       leading: Text(pet.emoji ?? '🐾', style: const TextStyle(fontSize: 28)),
                       title: Text(pet.name),
                       subtitle: Text('${pet.ownerNickname ?? ""} · ${pet.isEgg ? "🥚 宠物蛋" : "Lv.${pet.level}"}  经验: ${pet.experience}/${pet.levelThreshold ?? "∞"}'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PetDetailScreen(pet: pet))).then((_) => _loadFamily()),
                     ),
                   )),
                 ],

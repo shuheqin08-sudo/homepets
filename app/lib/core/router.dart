@@ -20,12 +20,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isLoggedIn = authState.isAuthenticated;
       final loc = state.matchedLocation;
 
+      // Logged in users shouldn't see login/register/onboarding
       if (isLoggedIn && (loc == '/login' || loc == '/register' || loc == '/onboarding')) {
         return '/home';
       }
-      if (!isLoggedIn && loc != '/login' && loc != '/register' && loc != '/onboarding') {
-        return '/login';
-      }
+      // Allow guest access to all main screens - no forced redirect to login
       return null;
     },
     routes: [

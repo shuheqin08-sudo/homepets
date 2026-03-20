@@ -52,7 +52,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
             children: [
               TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: '任务名称', hintText: '如：打扫房间')),
               const SizedBox(height: 8),
-              TextField(controller: pointsCtrl, decoration: const InputDecoration(labelText: '积分'), keyboardType: TextInputType.number),
+              TextField(controller: pointsCtrl, decoration: const InputDecoration(labelText: '积分（负数为减分）', hintText: '如：-10'), keyboardType: TextInputType.number),
             ],
           ),
           actions: [
@@ -156,6 +156,36 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     final authState = ref.watch(authProvider);
     final user = authState.user;
     final isAdmin = user?.isAdmin == true;
+    final isLoggedIn = authState.isAuthenticated;
+
+    // Guest mode: show sample tasks
+    if (!isLoggedIn) {
+      final sampleTasks = [
+        {'title': '打扫房间', 'points': 10, 'emoji': '🧹'},
+        {'title': '完成作业', 'points': 20, 'emoji': '📝'},
+        {'title': '帮妈妈洗碗', 'points': 15, 'emoji': '🍽️'},
+        {'title': '早起锻炼', 'points': 10, 'emoji': '🏃'},
+        {'title': '读一本书', 'points': 25, 'emoji': '📖'},
+        {'title': '整理书桌', 'points': 5, 'emoji': '📚'},
+      ];
+      return Scaffold(
+        appBar: AppBar(title: const Text('任务')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text('示例任务（登录后可创建自己的任务）', style: TextStyle(fontSize: 13, color: Colors.grey[500])),
+            const SizedBox(height: 12),
+            ...sampleTasks.map((t) => Card(
+              child: ListTile(
+                leading: Text(t['emoji'] as String, style: const TextStyle(fontSize: 28)),
+                title: Text(t['title'] as String),
+                subtitle: Text('${t['points'] as int > 0 ? '+' : ''}${t['points']} 积分', style: TextStyle(color: (t['points'] as int) > 0 ? Colors.green : Colors.red)),
+              ),
+            )),
+          ],
+        ),
+      );
+    }
 
     if (user?.familyId == null) {
       return Scaffold(
@@ -188,10 +218,15 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                       padding: EdgeInsets.all(32),
                       child: Center(child: Text('暂无任务', style: TextStyle(color: Colors.grey))),
                     ),
-                  ..._tasks.map((task) => Card(
-                    child: ListTile(
-                      title: Text(task['title']),
-                      subtitle: Text('+${task['points']} 积分'),
+                  ..._tasks.map((task) {
+                    final points = task['points'] as int;
+                    return Card(
+                      child: ListTile(
+                        title: Text(task['title']),
+                        subtitle: Text(
+                          '${points >= 0 ? '+' : ''}$points 积分',
+                          style: TextStyle(color: points >= 0 ? Colors.green : Colors.red),
+                        ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -208,7 +243,8 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                         ],
                       ),
                     ),
-                  )),
+                  );
+                  }),
                 ],
               ),
             ),
