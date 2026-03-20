@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 
+from app.api.pet import auto_create_egg
 from app.core.dependencies import get_current_user, get_db
 from app.core.security import create_access_token, hash_password, verify_password
+from app.models.family import Family
 from app.models.user import User
 from app.schemas.auth import (
     LoginRequest,
@@ -12,6 +14,26 @@ from app.schemas.auth import (
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+def _ensure_admin_family(db: Session, user: User) -> None:
+    """Auto-create family and egg for admin if they don't have one."""
+    if user.role != "admin" or user.family_id is not None:
+        return
+    existing = db.exec(select(Family).where(Family.owner_id == user.id)).first()
+    if existing:
+        user.family_id = existing.id
+        db.add(user)
+        db.commit()
+        return
+    family = Family(name=f"{user.nickname}的家庭", owner_id=user.id)
+    db.add(family)
+    db.commit()
+    db.refresh(family)
+    user.family_id = family.id
+    db.add(user)
+    db.commit()
+    auto_create_egg(db, family.id, user.id)  # type: ignore[arg-type]
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -31,6 +53,8 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)) -> User:
     db.add(user)
     db.commit()
     db.refresh(user)
+    # Auto-create family and egg on register
+    _ensure_admin_family(db, user)
     return user
 
 
@@ -42,6 +66,8 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="手机号或密码错误",
         )
+    # Ensure admin has family and egg
+    _ensure_admin_family(db, user)
     token = create_access_token(data={"sub": str(user.id)})
     return TokenResponse(access_token=token)
 

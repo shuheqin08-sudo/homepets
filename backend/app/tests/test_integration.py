@@ -22,10 +22,9 @@ def test_full_flow(client: TestClient, db: Session) -> None:
     token = login_resp.json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    # 3. Create family (auto-creates egg for admin)
-    family_resp = client.post("/api/families", json={"name": "快乐家庭"}, headers=headers)
-    assert family_resp.status_code == 201
-    family_id = family_resp.json()["id"]
+    # 3. Family is auto-created on login, get it from /me
+    me = client.get("/api/auth/me", headers=headers).json()
+    family_id = me["family_id"]
 
     # 4. Add child member (auto-creates egg for child)
     child_resp = client.post(

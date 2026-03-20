@@ -21,8 +21,9 @@ def _setup_family(client: TestClient, db: Session) -> tuple[str, int, int]:
     ).json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    family_resp = client.post("/api/families", json={"name": "快乐家庭"}, headers=headers)
-    family_id = family_resp.json()["id"]
+    # Family is auto-created on login, get it from /me
+    me = client.get("/api/auth/me", headers=headers).json()
+    family_id = me["family_id"]
 
     member_resp = client.post(
         f"/api/families/{family_id}/members",

@@ -23,8 +23,9 @@ def _setup_family(client: TestClient, db: Session) -> tuple[str, int, int]:
     ).json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    family_resp = client.post("/api/families", json={"name": "快乐家庭"}, headers=headers)
-    family_id = family_resp.json()["id"]
+    # Family is auto-created on login, get it from /me
+    me = client.get("/api/auth/me", headers=headers).json()
+    family_id = me["family_id"]
 
     member_resp = client.post(
         f"/api/families/{family_id}/members",
@@ -87,9 +88,9 @@ def test_list_tasks_success(client: TestClient, db: Session) -> None:
 
 
 def test_update_task_success(client: TestClient, db: Session) -> None:
-    token, _, _ = _setup_family(client, db)
+    token, family_id, _ = _setup_family(client, db)
     headers = {"Authorization": f"Bearer {token}"}
-    task = _create_task(client, token, 0)
+    task = _create_task(client, token, family_id)
     task_id = task["id"]
     response = client.put(
         f"/api/tasks/{task_id}",
@@ -102,9 +103,9 @@ def test_update_task_success(client: TestClient, db: Session) -> None:
 
 
 def test_delete_task_success(client: TestClient, db: Session) -> None:
-    token, _, _ = _setup_family(client, db)
+    token, family_id, _ = _setup_family(client, db)
     headers = {"Authorization": f"Bearer {token}"}
-    task = _create_task(client, token, 0)
+    task = _create_task(client, token, family_id)
     task_id = task["id"]
     response = client.delete(f"/api/tasks/{task_id}", headers=headers)
     assert response.status_code == 204
@@ -114,9 +115,9 @@ def test_delete_task_success(client: TestClient, db: Session) -> None:
 
 
 def test_submit_completion_success(client: TestClient, db: Session) -> None:
-    token, _, _ = _setup_family(client, db)
+    token, family_id, _ = _setup_family(client, db)
     headers = {"Authorization": f"Bearer {token}"}
-    task = _create_task(client, token, 0)
+    task = _create_task(client, token, family_id)
     task_id = task["id"]
     response = client.post(f"/api/tasks/{task_id}/completions", headers=headers)
     assert response.status_code == 201

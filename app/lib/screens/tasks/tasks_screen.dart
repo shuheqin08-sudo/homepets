@@ -12,6 +12,7 @@ class TasksScreen extends ConsumerStatefulWidget {
 class _TasksScreenState extends ConsumerState<TasksScreen> {
   List<Map<String, dynamic>> _tasks = [];
   List<Map<String, dynamic>> _pendingCompletions = [];
+  List<Map<String, dynamic>> _members = [];
   bool _loading = false;
 
   @override
@@ -27,8 +28,10 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     try {
       final dio = ref.read(apiClientProvider).dio;
       final tasksResp = await dio.get('/api/families/${user!.familyId}/tasks');
+      final membersResp = await dio.get('/api/families/${user.familyId}/members');
       setState(() {
         _tasks = (tasksResp.data as List).cast<Map<String, dynamic>>();
+        _members = (membersResp.data as List).cast<Map<String, dynamic>>();
       });
       if (user.isAdmin) {
         final compResp = await dio.get('/api/families/${user.familyId}/completions', queryParameters: {'status': 'pending'});
@@ -86,9 +89,35 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   }
 
   Future<void> _submitTask(int taskId) async {
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (ctx) {
+        int? selectedMemberId;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('选择完成成员'),
+            content: DropdownButton<int>(
+              isExpanded: true,
+              value: selectedMemberId,
+              hint: const Text('请选择成员'),
+              items: _members.map((m) => DropdownMenuItem(value: m['id'] as int, child: Text(m['nickname']))).toList(),
+              onChanged: (v) => setDialogState(() => selectedMemberId = v),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, selectedMemberId),
+                child: const Text('确定'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (selected == null) return;
     try {
       final dio = ref.read(apiClientProvider).dio;
-      await dio.post('/api/tasks/$taskId/completions');
+      await dio.post('/api/tasks/$taskId/completions', data: {'member_id': selected});
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已提交，等待管理员审核')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('提交失败: $e')));
@@ -199,7 +228,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                           if (!isAdmin)
                             FilledButton.tonal(
                               onPressed: () => _submitTask(task['id']),
-                              child: const Text('完成'),
+                              child: const Text('完成任务'),
                             ),
                           if (isAdmin)
                             IconButton(

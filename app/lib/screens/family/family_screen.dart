@@ -92,20 +92,6 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
     }
   }
 
-  Future<void> _addPet(int ownerId) async {
-    final name = await _showInputDialog('添加宠物', '宠物昵称');
-    if (name == null || name.isEmpty) return;
-    final type = await _showPetTypeDialog();
-    if (type == null) return;
-    try {
-      final dio = ref.read(apiClientProvider).dio;
-      await dio.post('/api/pets', data: {'name': name, 'pet_type': type, 'owner_id': ownerId});
-      await _loadFamily();
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('添加失败: $e')));
-    }
-  }
-
   Future<String?> _showInputDialog(String title, String hint) async {
     final controller = TextEditingController();
     return showDialog<String>(
@@ -121,27 +107,6 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
     );
   }
 
-  Future<String?> _showPetTypeDialog() async {
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('选择宠物类型'),
-        children: [
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'cat'), child: const Text('🐱 猫咪')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'dog'), child: const Text('🐶 小狗')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'rabbit'), child: const Text('🐰 兔子')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'bird'), child: const Text('🐦 小鸟')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'turtle'), child: const Text('🐢 乌龟')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'hamster'), child: const Text('🐹 仓鼠')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'fish'), child: const Text('🐠 小鱼')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'fox'), child: const Text('🦊 狐狸')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'panda'), child: const Text('🐼 熊猫')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'dragon'), child: const Text('🐉 小龙')),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
@@ -150,7 +115,7 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
 
     if (user?.familyId == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('家庭管理')),
+        appBar: AppBar(title: const Text('我的家庭')),
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -172,7 +137,7 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(_familyName ?? '家庭管理')),
+      appBar: AppBar(title: Text(_familyName ?? '我的家庭')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -197,7 +162,6 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (isAdmin) IconButton(onPressed: () => _addPet(m['id']), icon: const Icon(Icons.pets, size: 20)),
                           if (isAdmin && m['id'] != user?.id)
                             IconButton(onPressed: () => _deleteMember(m['id'], m['nickname']), icon: const Icon(Icons.delete, size: 20, color: Colors.red)),
                         ],
@@ -226,12 +190,4 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
     );
   }
 
-  String _getPetEmoji(String type) {
-    switch (type) {
-      case 'cat': return '🐱';
-      case 'dog': return '🐶';
-      case 'rabbit': return '🐰';
-      default: return '🐾';
-    }
-  }
 }
