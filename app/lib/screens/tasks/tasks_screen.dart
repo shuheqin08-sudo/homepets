@@ -110,7 +110,10 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
           );
         },
       );
-      if (memberId == null) return;
+      if (memberId == null) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请选择完成成员')));
+        return;
+      }
     } else {
       // Non-admin submits for themselves
       memberId = user!.id;
@@ -119,6 +122,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     try {
       final dio = ref.read(apiClientProvider).dio;
       await dio.post('/api/tasks/$taskId/completions', data: {'member_id': memberId});
+      await _loadTasks();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('完成成功，积分已加')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('提交失败: $e')));
