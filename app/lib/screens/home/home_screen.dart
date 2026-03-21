@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/pet.dart';
 import '../pet/pet_detail_screen.dart';
+import '../../widgets/pet_avatar.dart';
 
 // Sample pets for guest mode
 final List<Pet> _samplePets = [
@@ -271,7 +272,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                   child: Column(
                                                 mainAxisAlignment: MainAxisAlignment.center,
                                                 children: [
-                                                  Text(pet.displayEmoji ?? '🐾', style: const TextStyle(fontSize: 48)),
+                                                  PetAvatar(pet: pet, size: 48),
                                                   const SizedBox(height: 4),
                                                   Text(pet.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                                                   Text(pet.ownerNickname ?? '', style: TextStyle(fontSize: 11, color: Colors.grey[500])),

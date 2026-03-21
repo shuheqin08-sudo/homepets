@@ -4,6 +4,7 @@ import '../../providers/auth_provider.dart';
 import '../../models/pet.dart';
 import '../pet/pet_detail_screen.dart';
 import '../member/member_detail_screen.dart';
+import '../../widgets/pet_avatar.dart';
 
 class FamilyScreen extends ConsumerStatefulWidget {
   const FamilyScreen({super.key});
@@ -214,7 +215,7 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                     ),
                   ..._pets.map((pet) => Card(
                     child: ListTile(
-                      leading: Text(pet.displayEmoji, style: const TextStyle(fontSize: 28)),
+                      leading: PetAvatar(pet: pet, size: 28),
                       title: Text(pet.name),
                       subtitle: Text('${pet.ownerNickname ?? ""} · ${pet.levelName}  经验: ${pet.experience}/${pet.levelThreshold ?? "∞"}'),
                       trailing: const Icon(Icons.chevron_right),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/pet.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/pet_avatar.dart';
 
 class PetDetailScreen extends ConsumerStatefulWidget {
   final Pet pet;
@@ -148,7 +149,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
                       shape: BoxShape.circle,
                     ),
                     child: Center(
-                      child: Text(_pet.displayEmoji, style: const TextStyle(fontSize: 80)),
+                      child: PetAvatar(pet: _pet, size: 80),
                     ),
                   ),
                   const SizedBox(height: 16),
