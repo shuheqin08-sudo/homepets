@@ -96,6 +96,38 @@ def get_pet(
     return _build_pet_response(pet, db)
 
 
+@router.get("/pets/{pet_id}/history")
+def get_pet_history(
+    pet_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[dict]:
+    """Get point history for a pet's owner."""
+    pet = db.get(Pet, pet_id)
+    if not pet:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="宠物不存在")
+    if current_user.family_id != pet.family_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权查看")
+    from app.models.task import Task, TaskCompletion
+
+    completions = db.exec(
+        select(TaskCompletion, Task)
+        .join(Task, TaskCompletion.task_id == Task.id)
+        .where(TaskCompletion.member_id == pet.owner_id)
+        .where(TaskCompletion.status == "approved")
+        .order_by(TaskCompletion.created_at.desc())
+        .limit(20)
+    ).all()
+    return [
+        {
+            "task_title": task.title,
+            "points": task.points,
+            "created_at": comp.created_at.isoformat(),
+        }
+        for comp, task in completions
+    ]
+
+
 @router.post("/pets/{pet_id}/hatch", response_model=PetResponse)
 def hatch_pet(
     pet_id: int,

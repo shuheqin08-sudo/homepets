@@ -14,11 +14,22 @@ class PetDetailScreen extends ConsumerStatefulWidget {
 class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
   late Pet _pet;
   bool _loading = false;
+  List<Map<String, dynamic>> _history = [];
 
   @override
   void initState() {
     super.initState();
     _pet = widget.pet;
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    if (_pet.id < 0) return; // Sample pets don't have history
+    try {
+      final dio = ref.read(apiClientProvider).dio;
+      final resp = await dio.get('/api/pets/${_pet.id}/history');
+      setState(() => _history = (resp.data as List).cast<Map<String, dynamic>>());
+    } catch (_) {}
   }
 
   Future<void> _refresh() async {
@@ -27,6 +38,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
       final dio = ref.read(apiClientProvider).dio;
       final resp = await dio.get('/api/pets/${_pet.id}');
       setState(() => _pet = Pet.fromJson(resp.data));
+      await _loadHistory();
     } catch (_) {}
     finally {
       setState(() => _loading = false);
@@ -185,6 +197,41 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
                     ),
                   if (_pet.isEgg && _pet.experience < 30 && (_pet.ownerId == ref.read(authProvider).user?.id || ref.read(authProvider).user?.isAdmin == true))
                     Text('还需要 ${30 - _pet.experience} 经验才能孵化', style: TextStyle(color: Colors.grey[500])),
+
+                  // Point history
+                  if (_history.isNotEmpty) ...[
+                    const SizedBox(height: 24),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('积分记录', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    ),
+                    const SizedBox(height: 8),
+                    ..._history.map((h) {
+                      final points = h['points'] as int;
+                      final isPositive = points >= 0;
+                      return Card(
+                        child: ListTile(
+                          leading: Icon(
+                            isPositive ? Icons.add_circle : Icons.remove_circle,
+                            color: isPositive ? Colors.green : Colors.red,
+                          ),
+                          title: Text(h['task_title'] ?? ''),
+                          trailing: Text(
+                            '${isPositive ? '+' : ''}$points',
+                            style: TextStyle(
+                              color: isPositive ? Colors.green : Colors.red,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          subtitle: Text(
+                            (h['created_at'] as String? ?? '').substring(0, 16).replaceAll('T', ' '),
+                            style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
                 ],
               ),
             ),
