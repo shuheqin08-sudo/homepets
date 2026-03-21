@@ -94,9 +94,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen> with SingleTickerProvid
       final resp = await dio.post('/api/shop/buy', data: data);
       await ref.read(authProvider.notifier).refreshUser();
       await _loadData();
-      // Switch to backpack tab
-      _tabController.animateTo(1);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('购买成功！剩余积分: ${resp.data['remaining_points']}')));
+      if (mounted) {
+        _tabController.animateTo(1);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('购买成功！剩余积分: ${resp.data['remaining_points']}')));
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('购买失败: $e')));
     }
