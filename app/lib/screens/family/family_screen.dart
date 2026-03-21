@@ -202,7 +202,7 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                     child: ListTile(
                       leading: Text(pet.emoji ?? '🐾', style: const TextStyle(fontSize: 28)),
                       title: Text(pet.name),
-                      subtitle: Text('${pet.ownerNickname ?? ""} · ${pet.isEgg ? "🥚 宠物蛋" : pet.levelName}  经验: ${pet.experience}/${pet.levelThreshold ?? "∞"}'),
+                      subtitle: Text('${pet.ownerNickname ?? ""} · ${pet.levelName}  经验: ${pet.experience}/${pet.levelThreshold ?? "∞"}'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PetDetailScreen(pet: pet))).then((_) => _loadFamily()),
                     ),

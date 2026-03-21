@@ -163,7 +163,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
                       padding: const EdgeInsets.all(16),
                       child: Column(
                         children: [
-                          _infoRow('状态', _pet.isEgg ? '🥚 宠物蛋' : '🐾 ${_getPetTypeName(_pet.petType)}'),
+                          _infoRow('状态', '🐾 ${_pet.levelName}'),
                           if (!_pet.isEgg) _infoRow('等级', _pet.levelName),
                           _infoRow('经验', '${_pet.experience}'),
                           if (_pet.isEgg) _infoRow('孵化需要', '${_pet.levelThreshold} 经验'),

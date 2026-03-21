@@ -212,7 +212,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                     Container(
                                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                                       decoration: BoxDecoration(color: Colors.amber[50], borderRadius: BorderRadius.circular(10)),
-                                                      child: const Text('🥚 宠物蛋', style: TextStyle(fontSize: 11, color: Colors.amber)),
+                                                      child: Text('🥚 ${pet.levelName}', style: TextStyle(fontSize: 11, color: Colors.amber)),
                                                     )
                                                   else
                                                     Container(

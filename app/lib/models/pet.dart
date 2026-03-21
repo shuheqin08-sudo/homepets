@@ -62,7 +62,7 @@ class Pet {
   }
 
   String get levelName {
-    const names = {0: '蛋蛋期', 1: '蛋蛋期', 2: '幼崽期', 3: '跑跑怪', 4: '捣蛋鬼', 5: '大魔王'};
+    const names = {0: '蛋蛋期', 1: '幼崽期', 2: '跑跑怪', 3: '捣蛋鬼', 4: '大魔王', 5: '大魔王'};
     return names[level] ?? '大魔王';
   }
 }
