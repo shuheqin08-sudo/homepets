@@ -24,6 +24,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   List<Pet> _pets = [];
   bool _loading = false;
+  bool _sortAsc = true; // true = 低等级在前, false = 高等级在前
 
   @override
   void initState() {
@@ -174,12 +175,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('家庭宠物', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text('家庭宠物', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                                  IconButton(
+                                    icon: Icon(_sortAsc ? Icons.arrow_upward : Icons.arrow_downward, color: Colors.orange),
+                                    tooltip: _sortAsc ? '低等级在前' : '高等级在前',
+                                    onPressed: () => setState(() => _sortAsc = !_sortAsc),
+                                  ),
+                                ],
+                              ),
                               const SizedBox(height: 12),
                               Expanded(
                                 child: LayoutBuilder(
                                   builder: (context, constraints) {
                                     final cols = constraints.maxWidth > 600 ? 4 : 2;
+                                    final sorted = List<Pet>.from(_pets)
+                                      ..sort((a, b) => _sortAsc
+                                          ? a.level.compareTo(b.level)
+                                          : b.level.compareTo(a.level));
                                     return GridView.builder(
                                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                                         crossAxisCount: cols,
@@ -187,9 +202,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         mainAxisSpacing: 12,
                                         childAspectRatio: 0.8,
                                       ),
-                                      itemCount: _pets.length,
+                                      itemCount: sorted.length,
                                       itemBuilder: (context, index) {
-                                        final pet = _pets[index];
+                                        final pet = sorted[index];
                                         return GestureDetector(
                                           onTap: () => Navigator.push(
                                             context,
