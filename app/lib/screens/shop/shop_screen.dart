@@ -149,6 +149,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> with SingleTickerProvid
                   _selectedMemberId = v;
                   _selectedMemberPoints = member['points'] ?? 0;
                 });
+                _loadData();
               },
             ),
           Padding(
