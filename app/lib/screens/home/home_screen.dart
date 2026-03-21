@@ -247,8 +247,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                 ...(_equippedItems[pet.ownerId] ?? [])
                                                     .where((item) => item['category'] == 'background')
                                                     .map((item) => Positioned.fill(
-                                                          child: Center(
-                                                            child: Text(item['emoji'] ?? '', style: TextStyle(fontSize: 80, color: Colors.grey.withValues(alpha: 0.15))),
+                                                          child: FittedBox(
+                                                            fit: BoxFit.cover,
+                                                            child: Opacity(
+                                                              opacity: 0.25,
+                                                              child: Text(item['emoji'] ?? '', style: const TextStyle(fontSize: 200)),
+                                                            ),
                                                           ),
                                                         )),
                                                 // Equipped accessories (small icons)
