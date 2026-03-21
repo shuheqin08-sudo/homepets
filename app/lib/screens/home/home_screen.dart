@@ -88,7 +88,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           children: [
                             Text(pet.emoji ?? '🐾', style: TextStyle(fontSize: isTablet ? 64 : 48)),
                             const SizedBox(height: 4),
-                            Text(pet.displayName, style: TextStyle(fontSize: isTablet ? 18 : 15, fontWeight: FontWeight.bold)),
+                            Text(pet.name, style: TextStyle(fontSize: isTablet ? 18 : 15, fontWeight: FontWeight.bold)),
                             const SizedBox(height: 4),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -205,7 +205,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                 children: [
                                                   Text(pet.emoji ?? '🐾', style: const TextStyle(fontSize: 48)),
                                                   const SizedBox(height: 4),
-                                                  Text(pet.displayName, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                                                  Text(pet.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                                                   Text(pet.ownerNickname ?? '', style: TextStyle(fontSize: 11, color: Colors.grey[500])),
                                                   const SizedBox(height: 4),
                                                   if (pet.isEgg)
