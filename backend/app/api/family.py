@@ -26,7 +26,9 @@ def _build_family_response(family: Family, db: Session) -> FamilyResponse:
         owner_id=family.owner_id,
         created_at=family.created_at,
         members=[
-            MemberResponse(id=m.id, nickname=m.nickname, role=m.role, avatar_url=m.avatar_url)
+            MemberResponse(
+                id=m.id, nickname=m.nickname, role=m.role, avatar_url=m.avatar_url, points=m.points
+            )
             for m in members
         ],
     )

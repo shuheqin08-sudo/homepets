@@ -132,6 +132,11 @@ def submit_completion(
                 pet.level = new_level
                 pet.image_url = get_image(pet.pet_type, new_level)
         db.add(pet)
+    # Also add points to the member
+    member = db.get(User, member_id)
+    if member:
+        member.points = max(0, member.points + task.points)
+        db.add(member)
     db.commit()
     return completion
 

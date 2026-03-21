@@ -23,4 +23,5 @@ class UserResponse(BaseModel):
     nickname: str
     role: str
     avatar_url: str | None
+    points: int
     family_id: int | None

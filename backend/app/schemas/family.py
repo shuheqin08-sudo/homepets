@@ -16,6 +16,7 @@ class MemberResponse(BaseModel):
     nickname: str
     role: str
     avatar_url: str | None
+    points: int = 0
 
 
 class FamilyResponse(BaseModel):

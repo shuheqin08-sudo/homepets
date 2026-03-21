@@ -23,6 +23,7 @@ class _MemberDetailScreenState extends ConsumerState<MemberDetailScreen> {
   List<Pet> _pets = [];
   List<Map<String, dynamic>> _completions = [];
   int _totalPoints = 0;
+  int _memberPoints = 0;
   bool _loading = true;
 
   @override
@@ -37,6 +38,12 @@ class _MemberDetailScreenState extends ConsumerState<MemberDetailScreen> {
     try {
       final dio = ref.read(apiClientProvider).dio;
       final familyId = user!.familyId!;
+
+      // Load members to get current points
+      final membersResp = await dio.get('/api/families/$familyId/members');
+      final members = (membersResp.data as List).cast<Map<String, dynamic>>();
+      final me = members.firstWhere((m) => m['id'] == widget.memberId, orElse: () => {'points': 0});
+      _memberPoints = me['points'] ?? 0;
 
       // Load pets
       final petsResp = await dio.get('/api/families/$familyId/pets');
@@ -92,15 +99,15 @@ class _MemberDetailScreenState extends ConsumerState<MemberDetailScreen> {
                                 Text(widget.nickname, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                                 Text(widget.role == 'admin' ? '管理员' : '成员', style: const TextStyle(color: Colors.grey)),
                                 const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    _statChip('宠物', '${_pets.length}', Colors.orange),
-                                    const SizedBox(width: 8),
-                                    _statChip('完成任务', '${_completions.length}', Colors.blue),
-                                    const SizedBox(width: 8),
-                                    _statChip('总积分', '$_totalPoints', Colors.green),
-                                  ],
-                                ),
+                                  Row(
+                                    children: [
+                                      _statChip('宠物', '${_pets.length}', Colors.orange),
+                                      const SizedBox(width: 8),
+                                      _statChip('完成任务', '${_completions.length}', Colors.blue),
+                                      const SizedBox(width: 8),
+                                      _statChip('积分', '$_memberPoints', Colors.green),
+                                    ],
+                                  ),
                               ],
                             ),
                           ),

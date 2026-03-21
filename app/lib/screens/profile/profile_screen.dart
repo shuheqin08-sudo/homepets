@@ -89,6 +89,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(user?.nickname ?? '', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 4),
                       Row(
                         children: [
                           Container(
@@ -101,6 +102,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               isViewOnly ? '观看模式' : (user?.isAdmin == true ? '管理员模式' : '观看模式'),
                               style: TextStyle(
                                 color: isViewOnly ? Colors.blue : Colors.orange,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.green[50],
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '积分: ${user?.points ?? 0}',
+                              style: const TextStyle(
+                                color: Colors.green,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12,
                               ),

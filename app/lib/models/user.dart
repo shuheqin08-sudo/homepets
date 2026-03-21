@@ -4,6 +4,7 @@ class User {
   final String nickname;
   final String role;
   final String? avatarUrl;
+  final int points;
   final int? familyId;
 
   User({
@@ -12,6 +13,7 @@ class User {
     required this.nickname,
     required this.role,
     this.avatarUrl,
+    this.points = 0,
     this.familyId,
   });
 
@@ -22,6 +24,7 @@ class User {
       nickname: json['nickname'] as String,
       role: json['role'] as String,
       avatarUrl: json['avatar_url'] as String?,
+      points: json['points'] as int? ?? 0,
       familyId: json['family_id'] as int?,
     );
   }
