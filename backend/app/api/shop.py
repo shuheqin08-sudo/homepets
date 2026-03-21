@@ -105,6 +105,7 @@ def _ensure_default_items(db: Session) -> None:
 @router.get("/items", response_model=list[ShopItemResponse])
 def list_items(
     category: str | None = None,
+    user_id: int | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[ShopItemResponse]:
@@ -113,8 +114,10 @@ def list_items(
     if category:
         query = query.where(ShopItem.category == category)
     items = db.exec(query).all()
+    # Use specified user_id or current user
+    target_id = user_id if user_id and current_user.role == "admin" else current_user.id
     # Get user's owned items
-    user_items = db.exec(select(UserItem).where(UserItem.user_id == current_user.id)).all()
+    user_items = db.exec(select(UserItem).where(UserItem.user_id == target_id)).all()
     owned_ids = {ui.item_id: ui.equipped for ui in user_items}
     return [
         ShopItemResponse(
@@ -141,24 +144,29 @@ def buy_item(
     item = db.get(ShopItem, body.item_id)
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="商品不存在")
+    # Determine who to buy for
+    buyer_id = (
+        body.for_user_id if body.for_user_id and current_user.role == "admin" else current_user.id
+    )
+    buyer = db.get(User, buyer_id)
+    if not buyer or buyer.family_id != current_user.family_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权为此用户购买")
     # Check if already owned
     existing = db.exec(
-        select(UserItem).where(
-            UserItem.user_id == current_user.id, UserItem.item_id == body.item_id
-        )
+        select(UserItem).where(UserItem.user_id == buyer_id, UserItem.item_id == body.item_id)
     ).first()
     if existing:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="已拥有此商品")
     # Check points
-    if current_user.points < item.price:
+    if buyer.points < item.price:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="积分不足")
     # Deduct points and create user item
-    current_user.points -= item.price
-    user_item = UserItem(user_id=current_user.id, item_id=body.item_id)
-    db.add(current_user)
+    buyer.points -= item.price
+    user_item = UserItem(user_id=buyer_id, item_id=body.item_id)
+    db.add(buyer)
     db.add(user_item)
     db.commit()
-    return {"message": "购买成功", "remaining_points": current_user.points}
+    return {"message": "购买成功", "remaining_points": buyer.points}
 
 
 @router.post("/equip/{user_item_id}")
@@ -207,13 +215,15 @@ def unequip_item(
 
 @router.get("/my-items", response_model=list[UserItemResponse])
 def my_items(
+    user_id: int | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[dict]:
+    target_id = user_id if user_id and current_user.role == "admin" else current_user.id
     user_items = db.exec(
         select(UserItem, ShopItem)
         .join(ShopItem, UserItem.item_id == ShopItem.id)
-        .where(UserItem.user_id == current_user.id)
+        .where(UserItem.user_id == target_id)
         .order_by(UserItem.created_at.desc())
     ).all()
     return [

@@ -17,6 +17,7 @@ class ShopItemResponse(BaseModel):
 
 class BuyRequest(BaseModel):
     item_id: int
+    for_user_id: int | None = None
 
 
 class UserItemResponse(BaseModel):

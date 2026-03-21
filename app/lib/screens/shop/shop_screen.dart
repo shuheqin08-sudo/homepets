@@ -40,9 +40,12 @@ class _ShopScreenState extends ConsumerState<ShopScreen> with SingleTickerProvid
     try {
       final user = ref.read(authProvider).user;
       final dio = ref.read(apiClientProvider).dio;
+      final uidParams = _selectedMemberId != null ? {'user_id': _selectedMemberId} : <String, dynamic>{};
+      final catParams = _selectedCategory.isNotEmpty ? {'category': _selectedCategory} : <String, dynamic>{};
+      final itemParams = {...catParams, ...uidParams};
       final results = await Future.wait([
-        dio.get('/api/shop/items', queryParameters: _selectedCategory.isNotEmpty ? {'category': _selectedCategory} : {}),
-        dio.get('/api/shop/my-items'),
+        dio.get('/api/shop/items', queryParameters: itemParams),
+        dio.get('/api/shop/my-items', queryParameters: uidParams),
         if (user?.familyId != null) dio.get('/api/families/${user!.familyId}/members'),
       ]);
       setState(() {
@@ -87,7 +90,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen> with SingleTickerProvid
     if (confirm != true) return;
     try {
       final dio = ref.read(apiClientProvider).dio;
-      final resp = await dio.post('/api/shop/buy', data: {'item_id': itemId});
+      final data = {'item_id': itemId};
+      if (_selectedMemberId != null) data['for_user_id'] = _selectedMemberId!;
+      final resp = await dio.post('/api/shop/buy', data: data);
       await ref.read(authProvider.notifier).refreshUser();
       await _loadData();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('购买成功！剩余积分: ${resp.data['remaining_points']}')));
