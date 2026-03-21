@@ -227,23 +227,24 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                           '${points >= 0 ? '+' : ''}$points 积分',
                           style: TextStyle(color: points >= 0 ? Colors.green : Colors.red),
                         ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          FilledButton.tonal(
-                            onPressed: () => _submitTask(task['id']),
-                            child: const Text('完成任务'),
-                          ),
-                          if (isAdmin) const SizedBox(width: 4),
-                          if (isAdmin)
-                            IconButton(
-                              icon: const Icon(Icons.delete, color: Colors.red, size: 20),
-                              onPressed: () => _deleteTask(task['id']),
-                            ),
-                        ],
+                        trailing: isAdmin
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  FilledButton.tonal(
+                                    onPressed: () => _submitTask(task['id']),
+                                    child: const Text('完成任务'),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    icon: const Icon(Icons.delete, color: Colors.red, size: 20),
+                                    onPressed: () => _deleteTask(task['id']),
+                                  ),
+                                ],
+                              )
+                            : null,
                       ),
-                    ),
-                  );
+                    );
                   }),
                 ],
               ),

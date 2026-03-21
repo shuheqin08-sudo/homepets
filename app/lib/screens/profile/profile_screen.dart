@@ -56,7 +56,25 @@ class ProfileScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(user?.nickname ?? '', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                      Text(user?.isAdmin == true ? '管理员' : '成员', style: const TextStyle(color: Colors.grey)),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: user?.isAdmin == true ? Colors.orange[50] : Colors.blue[50],
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              user?.isAdmin == true ? '管理员模式' : '观看模式',
+                              style: TextStyle(
+                                color: user?.isAdmin == true ? Colors.orange : Colors.blue,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ],
