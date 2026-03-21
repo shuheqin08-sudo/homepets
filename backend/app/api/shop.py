@@ -176,8 +176,16 @@ def equip_item(
     current_user: User = Depends(get_current_user),
 ) -> dict:
     user_item = db.get(UserItem, user_item_id)
-    if not user_item or user_item.user_id != current_user.id:
+    if not user_item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="物品不存在")
+    # Allow owner or admin of same family
+    owner = db.get(User, user_item.user_id)
+    is_owner = user_item.user_id == current_user.id
+    is_family_admin = (
+        current_user.role == "admin" and owner and owner.family_id == current_user.family_id
+    )
+    if not is_owner and not is_family_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权操作")
     # Unequip same category items first
     item = db.get(ShopItem, user_item.item_id)
     if item:
@@ -185,7 +193,7 @@ def equip_item(
             select(UserItem)
             .join(ShopItem)
             .where(
-                UserItem.user_id == current_user.id,
+                UserItem.user_id == user_item.user_id,
                 ShopItem.category == item.category,
             )
         ).all()
@@ -205,8 +213,15 @@ def unequip_item(
     current_user: User = Depends(get_current_user),
 ) -> dict:
     user_item = db.get(UserItem, user_item_id)
-    if not user_item or user_item.user_id != current_user.id:
+    if not user_item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="物品不存在")
+    owner = db.get(User, user_item.user_id)
+    is_owner = user_item.user_id == current_user.id
+    is_family_admin = (
+        current_user.role == "admin" and owner and owner.family_id == current_user.family_id
+    )
+    if not is_owner and not is_family_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权操作")
     user_item.equipped = False
     db.add(user_item)
     db.commit()
