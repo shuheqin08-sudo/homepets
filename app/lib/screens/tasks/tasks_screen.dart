@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/auth_provider.dart';
+import '../../models/pet.dart';
+import '../pet/pet_detail_screen.dart';
 
 class TasksScreen extends ConsumerStatefulWidget {
   const TasksScreen({super.key});
@@ -123,6 +125,21 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       final dio = ref.read(apiClientProvider).dio;
       await dio.post('/api/tasks/$taskId/completions', data: {'member_id': memberId});
       await _loadTasks();
+
+      // Find the member's pet and navigate to detail
+      final user = ref.read(authProvider).user;
+      if (user?.familyId != null) {
+        try {
+          final petsResp = await dio.get('/api/families/${user!.familyId}/pets');
+          final pets = (petsResp.data as List).map((e) => Pet.fromJson(e)).toList();
+          final memberPet = pets.where((p) => p.ownerId == memberId).firstOrNull;
+          if (memberPet != null && mounted) {
+            Navigator.push(context, MaterialPageRoute(builder: (_) => PetDetailScreen(pet: memberPet)));
+            return;
+          }
+        } catch (_) {}
+      }
+
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('完成成功，积分已加')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('提交失败: $e')));
