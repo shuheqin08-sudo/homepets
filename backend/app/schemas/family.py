@@ -21,6 +21,11 @@ class MemberResponse(BaseModel):
 class FamilyResponse(BaseModel):
     id: int
     name: str
+    pet_title: str
     owner_id: int
     created_at: datetime
     members: list[MemberResponse] = []
+
+
+class FamilyUpdate(BaseModel):
+    pet_title: str | None = Field(default=None, min_length=1, max_length=50)

@@ -24,7 +24,8 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   List<Pet> _pets = [];
   bool _loading = false;
-  bool _sortAsc = true; // true = 低等级在前, false = 高等级在前
+  bool _sortAsc = true;
+  String _petTitle = '家庭宠物';
 
   @override
   void initState() {
@@ -38,9 +39,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     setState(() => _loading = true);
     try {
       final dio = ref.read(apiClientProvider).dio;
-      final resp = await dio.get('/api/families/${user!.familyId}/pets');
+      final results = await Future.wait([
+        dio.get('/api/families/${user!.familyId}/pets'),
+        dio.get('/api/families/${user.familyId}'),
+      ]);
       setState(() {
-        _pets = (resp.data as List).map((e) => Pet.fromJson(e)).toList();
+        _pets = (results[0].data as List).map((e) => Pet.fromJson(e)).toList();
+        _petTitle = results[1].data['pet_title'] ?? '家庭宠物';
       });
     } catch (_) {}
     finally {
@@ -178,7 +183,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text('家庭宠物', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                                  Expanded(
+                                    child: GestureDetector(
+                                      onLongPress: (user?.isAdmin == true && !authState.viewOnly) ? _editTitle : null,
+                                      child: Row(
+                                        children: [
+                                          Flexible(child: Text(_petTitle, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+                                          if (user?.isAdmin == true && !authState.viewOnly)
+                                            const Padding(
+                                              padding: EdgeInsets.only(left: 4),
+                                              child: Icon(Icons.edit, size: 16, color: Colors.grey),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                   IconButton(
                                     icon: Icon(_sortAsc ? Icons.arrow_upward : Icons.arrow_downward, color: Colors.orange),
                                     tooltip: _sortAsc ? '低等级在前' : '高等级在前',
@@ -264,6 +283,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                         ),
                 ),
+    );
+  }
+
+  void _editTitle() {
+    final ctrl = TextEditingController(text: _petTitle);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('设置标题'),
+        content: TextField(controller: ctrl, decoration: const InputDecoration(hintText: '如：我们的宠物们')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(
+            onPressed: () async {
+              if (ctrl.text.isEmpty) return;
+              final user = ref.read(authProvider).user;
+              try {
+                final dio = ref.read(apiClientProvider).dio;
+                await dio.put('/api/families/${user!.familyId}', data: {'pet_title': ctrl.text});
+                setState(() => _petTitle = ctrl.text);
+                if (ctx.mounted) Navigator.pop(ctx);
+              } catch (_) {}
+            },
+            child: const Text('保存'),
+          ),
+        ],
+      ),
     );
   }
 }

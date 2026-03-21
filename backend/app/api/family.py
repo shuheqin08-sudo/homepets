@@ -6,7 +6,13 @@ from app.core.dependencies import get_current_admin, get_current_user, get_db
 from app.models.family import Family
 from app.models.pet import Pet
 from app.models.user import User
-from app.schemas.family import FamilyCreate, FamilyResponse, MemberCreate, MemberResponse
+from app.schemas.family import (
+    FamilyCreate,
+    FamilyResponse,
+    FamilyUpdate,
+    MemberCreate,
+    MemberResponse,
+)
 
 router = APIRouter(prefix="/api/families", tags=["families"])
 
@@ -16,6 +22,7 @@ def _build_family_response(family: Family, db: Session) -> FamilyResponse:
     return FamilyResponse(
         id=family.id,
         name=family.name,
+        pet_title=family.pet_title,
         owner_id=family.owner_id,
         created_at=family.created_at,
         members=[
@@ -127,3 +134,23 @@ def delete_member(
     member.family_id = None
     db.add(member)
     db.commit()
+
+
+@router.put("/{family_id}", response_model=FamilyResponse)
+def update_family(
+    family_id: int,
+    body: FamilyUpdate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+) -> FamilyResponse:
+    family = db.get(Family, family_id)
+    if not family:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="家庭组不存在")
+    if family.owner_id != admin.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权操作此家庭组")
+    if body.pet_title is not None:
+        family.pet_title = body.pet_title
+    db.add(family)
+    db.commit()
+    db.refresh(family)
+    return _build_family_response(family, db)
