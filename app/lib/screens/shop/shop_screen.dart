@@ -71,8 +71,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> with SingleTickerProvid
   }
 
   Future<void> _buyItem(int itemId, String name, int price) async {
-    final user = ref.read(authProvider).user;
-    if ((user?.points ?? 0) < price) {
+    if (_selectedMemberPoints < price) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('积分不足')));
       return;
     }
