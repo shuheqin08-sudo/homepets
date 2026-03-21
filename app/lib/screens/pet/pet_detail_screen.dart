@@ -148,7 +148,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
                       shape: BoxShape.circle,
                     ),
                     child: Center(
-                      child: Text(_pet.emoji ?? '🐾', style: const TextStyle(fontSize: 80)),
+                      child: Text(_pet.displayEmoji, style: const TextStyle(fontSize: 80)),
                     ),
                   ),
                   const SizedBox(height: 16),

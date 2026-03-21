@@ -86,7 +86,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text(pet.emoji ?? '🐾', style: TextStyle(fontSize: isTablet ? 64 : 48)),
+                            Text(pet.displayEmoji ?? '🐾', style: TextStyle(fontSize: isTablet ? 64 : 48)),
                             const SizedBox(height: 4),
                             Text(pet.name, style: TextStyle(fontSize: isTablet ? 18 : 15, fontWeight: FontWeight.bold)),
                             const SizedBox(height: 4),
@@ -203,7 +203,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                               child: Column(
                                                 mainAxisAlignment: MainAxisAlignment.center,
                                                 children: [
-                                                  Text(pet.emoji ?? '🐾', style: const TextStyle(fontSize: 48)),
+                                                  Text(pet.displayEmoji ?? '🐾', style: const TextStyle(fontSize: 48)),
                                                   const SizedBox(height: 4),
                                                   Text(pet.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                                                   Text(pet.ownerNickname ?? '', style: TextStyle(fontSize: 11, color: Colors.grey[500])),

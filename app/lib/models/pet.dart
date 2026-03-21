@@ -65,4 +65,25 @@ class Pet {
     const names = {0: '蛋蛋期', 1: '幼崽期', 2: '跑跑怪', 3: '捣蛋鬼', 4: '大魔王', 5: '大魔王'};
     return names[level] ?? '大魔王';
   }
+
+  String get displayEmoji {
+    // Egg always shows egg
+    if (isEgg || level == 0) return '🥚';
+
+    // Each pet type has different emoji per level
+    const petEmojis = {
+      'cat':     {1: '🐱', 2: '😺', 3: '😼', 4: '😸', 5: '👑🐱'},
+      'dog':     {1: '🐶', 2: '🐕', 3: '🦮', 4: '🐺', 5: '👑🐶'},
+      'rabbit':  {1: '🐰', 2: '🐇', 3: '🐹', 4: '🦔', 5: '👑🐰'},
+      'bird':    {1: '🐤', 2: '🐦', 3: '🦅', 4: '🦜', 5: '👑🐦'},
+      'turtle':  {1: '🐢', 2: '🐢', 3: '🦕', 4: '🐉', 5: '👑🐢'},
+      'hamster': {1: '🐹', 2: '🐹', 3: '🐿️', 4: '🦡', 5: '👑🐹'},
+      'fish':    {1: '🐟', 2: '🐠', 3: '🐡', 4: '🦈', 5: '👑🐟'},
+      'fox':     {1: '🦊', 2: '🦊', 3: '🐺', 4: '🦁', 5: '👑🦊'},
+      'panda':   {1: '🐼', 2: '🐼', 3: '🐻', 4: '🐻‍❄️', 5: '👑🐼'},
+      'dragon':  {1: '🦎', 2: '🐍', 3: '🐲', 4: '🐉', 5: '👑🐉'},
+    };
+
+    return petEmojis[petType]?[level] ?? '🐾';
+  }
 }

@@ -200,7 +200,7 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                     ),
                   ..._pets.map((pet) => Card(
                     child: ListTile(
-                      leading: Text(pet.emoji ?? '🐾', style: const TextStyle(fontSize: 28)),
+                      leading: Text(pet.displayEmoji, style: const TextStyle(fontSize: 28)),
                       title: Text(pet.name),
                       subtitle: Text('${pet.ownerNickname ?? ""} · ${pet.levelName}  经验: ${pet.experience}/${pet.levelThreshold ?? "∞"}'),
                       trailing: const Icon(Icons.chevron_right),
