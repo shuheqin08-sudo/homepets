@@ -70,6 +70,9 @@ class _MemberDetailScreenState extends ConsumerState<MemberDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final avatarEmoji = _pets.isNotEmpty ? _pets.first.displayEmoji : (widget.role == 'admin' ? '👤' : '🧒');
+    final authState = ref.watch(authProvider);
+    final isAdmin = authState.user?.isAdmin == true && !authState.viewOnly;
+    final isNotSelf = authState.user?.id != widget.memberId;
 
     return Scaffold(
       appBar: AppBar(title: Text(widget.nickname)),
@@ -116,6 +119,21 @@ class _MemberDetailScreenState extends ConsumerState<MemberDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
+
+                  // Delete button for admin (not for self)
+                  if (isAdmin && isNotSelf && widget.role != 'admin')
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _deleteMember,
+                          icon: const Icon(Icons.delete, color: Colors.red),
+                          label: const Text('删除此成员', style: TextStyle(color: Colors.red)),
+                          style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.red)),
+                        ),
+                      ),
+                    ),
 
                   // Pets section
                   if (_pets.isNotEmpty) ...[
@@ -183,5 +201,31 @@ class _MemberDetailScreenState extends ConsumerState<MemberDetailScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _deleteMember() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('确认删除'),
+        content: Text('确定删除成员"${widget.nickname}"吗？该成员的所有宠物也会被删除。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除', style: TextStyle(color: Colors.red))),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      final user = ref.read(authProvider).user;
+      final dio = ref.read(apiClientProvider).dio;
+      await dio.delete('/api/families/${user!.familyId}/members/${widget.memberId}');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('删除成功')));
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('删除失败: $e')));
+    }
   }
 }

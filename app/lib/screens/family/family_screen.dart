@@ -188,15 +188,8 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                           child: Text(avatarText, style: const TextStyle(fontSize: 20)),
                         ),
                         title: Text(m['nickname']),
-                        subtitle: Text(m['role'] == 'admin' ? '管理员' : '${memberPet?.levelName ?? '暂无宠物'}'),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (isAdmin && m['id'] != user?.id)
-                              IconButton(onPressed: () => _deleteMember(m['id'], m['nickname']), icon: const Icon(Icons.delete, size: 20, color: Colors.red)),
-                            const Icon(Icons.chevron_right, color: Colors.grey),
-                          ],
-                        ),
+                        subtitle: Text('${m['role'] == 'admin' ? '管理员' : memberPet?.levelName ?? '暂无宠物'} · 积分: ${m['points'] ?? 0}'),
+                        trailing: const Icon(Icons.chevron_right, color: Colors.grey),
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
