@@ -4,6 +4,7 @@ from sqlmodel import Session, select
 from app.api.pet import auto_create_egg
 from app.core.dependencies import get_current_admin, get_current_user, get_db
 from app.models.family import Family
+from app.models.pet import Pet
 from app.models.user import User
 from app.schemas.family import FamilyCreate, FamilyResponse, MemberCreate, MemberResponse
 
@@ -119,6 +120,10 @@ def delete_member(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="成员不存在")
     if member.id == admin.id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="不能删除自己")
+    # Delete member's pets
+    pets = db.exec(select(Pet).where(Pet.owner_id == member.id)).all()
+    for pet in pets:
+        db.delete(pet)
     member.family_id = None
     db.add(member)
     db.commit()
