@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/pet.dart';
 import '../pet/pet_detail_screen.dart';
+import 'task_detail_screen.dart';
 
 class TasksScreen extends ConsumerStatefulWidget {
   const TasksScreen({super.key});
@@ -285,6 +286,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                         ...typeTasks.map((task) {
                           final points = task['points'] as int;
                           final timeLimit = task['time_limit_minutes'];
+                          final taskTypeKey = task['task_type'] ?? 'daily';
                           return Card(
                             child: ListTile(
                               title: Text(task['title']),
@@ -292,25 +294,19 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                                 '${points >= 0 ? '+' : ''}$points 积分${timeLimit != null ? ' · ⏰ ${timeLimit}分钟' : ''}',
                                 style: TextStyle(color: points >= 0 ? Colors.green : Colors.red),
                               ),
-                        trailing: isAdmin
-                            ? Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  FilledButton.tonal(
-                                    onPressed: () => _submitTask(task['id']),
-                                    child: const Text('完成任务'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => TaskDetailScreen(
+                                    task: task,
+                                    onUpdated: _loadTasks,
                                   ),
-                                  const SizedBox(width: 4),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete, color: Colors.red, size: 20),
-                                    onPressed: () => _deleteTask(task['id']),
-                                  ),
-                                ],
-                              )
-                            : null,
-                      ),
-                    );
-                  }),
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
                     ],
                   );
                 }),
