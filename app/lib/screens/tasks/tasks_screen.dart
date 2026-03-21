@@ -155,7 +155,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
     final user = authState.user;
-    final isAdmin = user?.isAdmin == true;
+    final isAdmin = user?.isAdmin == true && !authState.viewOnly;
     final isLoggedIn = authState.isAuthenticated;
 
     // Guest mode: show sample tasks

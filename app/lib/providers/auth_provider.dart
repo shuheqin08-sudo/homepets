@@ -14,12 +14,14 @@ class AuthState {
   final bool isLoading;
   final User? user;
   final String? error;
+  final bool viewOnly;
 
   const AuthState({
     this.isAuthenticated = false,
     this.isLoading = false,
     this.user,
     this.error,
+    this.viewOnly = false,
   });
 
   AuthState copyWith({
@@ -27,12 +29,14 @@ class AuthState {
     bool? isLoading,
     User? user,
     String? error,
+    bool? viewOnly,
   }) {
     return AuthState(
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       isLoading: isLoading ?? this.isLoading,
       user: user ?? this.user,
       error: error,
+      viewOnly: viewOnly ?? this.viewOnly,
     );
   }
 }
@@ -87,6 +91,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final user = await _authService.getMe();
       state = state.copyWith(user: user);
     } catch (_) {}
+  }
+
+  void toggleViewOnly() {
+    state = state.copyWith(viewOnly: !state.viewOnly);
   }
 }
 

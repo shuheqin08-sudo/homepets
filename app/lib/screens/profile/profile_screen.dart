@@ -11,6 +11,8 @@ class ProfileScreen extends ConsumerWidget {
     final authState = ref.watch(authProvider);
     final user = authState.user;
     final isLoggedIn = authState.isAuthenticated;
+    final isViewOnly = authState.viewOnly;
+    final isAdmin = user?.isAdmin == true && !isViewOnly;
 
     if (!isLoggedIn) {
       return Scaffold(
@@ -65,9 +67,9 @@ class ProfileScreen extends ConsumerWidget {
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
-                              user?.isAdmin == true ? '管理员模式' : '观看模式',
+                              isViewOnly ? '观看模式' : (user?.isAdmin == true ? '管理员模式' : '观看模式'),
                               style: TextStyle(
-                                color: user?.isAdmin == true ? Colors.orange : Colors.blue,
+                                color: isViewOnly ? Colors.blue : Colors.orange,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12,
                               ),

@@ -124,11 +124,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       appBar: AppBar(
         title: const Text('HomePets'),
         actions: [
-          if (user != null)
+          if (user != null) ...[
+            // Mode toggle button
+            IconButton(
+              icon: Icon(
+                authState.viewOnly ? Icons.visibility : Icons.admin_panel_settings,
+                color: authState.viewOnly ? Colors.blue : Colors.orange,
+              ),
+              tooltip: authState.viewOnly ? '观看模式' : '管理员模式',
+              onPressed: () => ref.read(authProvider.notifier).toggleViewOnly(),
+            ),
             Padding(
-              padding: const EdgeInsets.only(right: 16),
+              padding: const EdgeInsets.only(right: 8),
               child: Center(child: Text(user.nickname)),
             ),
+          ],
         ],
       ),
       body: user?.familyId == null
