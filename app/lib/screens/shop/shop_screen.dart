@@ -12,9 +12,12 @@ class ShopScreen extends ConsumerStatefulWidget {
 class _ShopScreenState extends ConsumerState<ShopScreen> with SingleTickerProviderStateMixin {
   List<dynamic> _items = [];
   List<dynamic> _myItems = [];
+  List<dynamic> _members = [];
   bool _loading = true;
   late TabController _tabController;
   String _selectedCategory = '';
+  int? _selectedMemberId;
+  int _selectedMemberPoints = 0;
 
   final _categories = [
     {'key': '', 'label': '全部', 'icon': '🏪'},
@@ -35,14 +38,28 @@ class _ShopScreenState extends ConsumerState<ShopScreen> with SingleTickerProvid
   Future<void> _loadData() async {
     setState(() => _loading = true);
     try {
+      final user = ref.read(authProvider).user;
       final dio = ref.read(apiClientProvider).dio;
       final results = await Future.wait([
         dio.get('/api/shop/items', queryParameters: _selectedCategory.isNotEmpty ? {'category': _selectedCategory} : {}),
         dio.get('/api/shop/my-items'),
+        if (user?.familyId != null) dio.get('/api/families/${user!.familyId}/members'),
       ]);
       setState(() {
         _items = results[0].data as List;
         _myItems = results[1].data as List;
+        if (results.length > 2) {
+          _members = results[2].data as List;
+          // Set default selected member
+          if (_selectedMemberId == null && _members.isNotEmpty) {
+            final me = _members.firstWhere((m) => m['id'] == user?.id, orElse: () => _members.first);
+            _selectedMemberId = me['id'];
+            _selectedMemberPoints = me['points'] ?? 0;
+          } else if (_selectedMemberId != null) {
+            final selected = _members.firstWhere((m) => m['id'] == _selectedMemberId, orElse: () => {'points': 0});
+            _selectedMemberPoints = selected['points'] ?? 0;
+          }
+        }
       });
     } catch (_) {}
     finally {
@@ -111,13 +128,31 @@ class _ShopScreenState extends ConsumerState<ShopScreen> with SingleTickerProvid
           tabs: const [Tab(text: '商店'), Tab(text: '我的背包')],
         ),
         actions: [
+          // Member selector
+          if (_members.isNotEmpty)
+            DropdownButton<int>(
+              value: _selectedMemberId,
+              underline: const SizedBox(),
+              items: _members.map<DropdownMenuItem<int>>((m) => DropdownMenuItem(
+                value: m['id'] as int,
+                child: Text(m['nickname'], style: const TextStyle(fontSize: 13)),
+              )).toList(),
+              onChanged: (v) {
+                if (v == null) return;
+                final member = _members.firstWhere((m) => m['id'] == v, orElse: () => {'points': 0});
+                setState(() {
+                  _selectedMemberId = v;
+                  _selectedMemberPoints = member['points'] ?? 0;
+                });
+              },
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Center(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(color: Colors.green[50], borderRadius: BorderRadius.circular(12)),
-                child: Text('💰 ${user?.points ?? 0}', style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
+                child: Text('💰 $_selectedMemberPoints', style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),
               ),
             ),
           ),
