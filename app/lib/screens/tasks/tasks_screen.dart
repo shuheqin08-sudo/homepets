@@ -16,6 +16,12 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   List<Map<String, dynamic>> _members = [];
   bool _loading = false;
 
+  final _taskTypes = [
+    {'key': 'daily', 'label': '日常任务', 'icon': '📋'},
+    {'key': 'limited', 'label': '限时任务', 'icon': '⏰'},
+    {'key': 'challenge', 'label': '挑战任务', 'icon': '🏆'},
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -42,18 +48,34 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   }
 
   Future<void> _createTask() async {
+    String selectedType = 'daily';
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (ctx) {
         final titleCtrl = TextEditingController();
         final pointsCtrl = TextEditingController(text: '10');
-        return AlertDialog(
-          title: const Text('创建任务'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: '任务名称', hintText: '如：打扫房间')),
-              const SizedBox(height: 8),
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('创建任务'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Task type selector
+                Row(
+                  children: _taskTypes.map((t) => Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: ChoiceChip(
+                        label: Text('${t['icon']} ${t['label']}', style: const TextStyle(fontSize: 11)),
+                        selected: selectedType == t['key'],
+                        onSelected: (_) => setDialogState(() => selectedType = t['key'] as String),
+                      ),
+                    ),
+                  )).toList(),
+                ),
+                const SizedBox(height: 8),
+                TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: '任务名称', hintText: '如：打扫房间')),
+                const SizedBox(height: 8),
               TextField(controller: pointsCtrl, decoration: const InputDecoration(labelText: '积分（负数为减分）', hintText: '如：-10'), keyboardType: TextInputType.number),
             ],
           ),
@@ -63,11 +85,13 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
               onPressed: () => Navigator.pop(ctx, {
                 'title': titleCtrl.text,
                 'points': int.tryParse(pointsCtrl.text) ?? 10,
+                'task_type': selectedType,
               }),
               child: const Text('创建'),
             ),
           ],
-        );
+        ),
+      );
       },
     );
     if (result == null || (result['title'] as String).isEmpty) return;
@@ -76,6 +100,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       await dio.post('/api/tasks', data: {
         'title': result['title'],
         'points': result['points'],
+        'task_type': result['task_type'] ?? 'daily',
       });
       await _loadTasks();
     } catch (e) {
@@ -220,30 +245,38 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  // 任务列表
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('任务列表', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                      if (isAdmin)
-                        IconButton(onPressed: _createTask, icon: const Icon(Icons.add_circle, color: Colors.orange, size: 28)),
-                    ],
-                  ),
+                  // Add task button
+                  if (isAdmin)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(onPressed: _createTask, icon: const Icon(Icons.add_circle, color: Colors.orange, size: 28)),
+                    ),
                   const SizedBox(height: 8),
                   if (_tasks.isEmpty)
                     const Padding(
                       padding: EdgeInsets.all(32),
                       child: Center(child: Text('暂无任务', style: TextStyle(color: Colors.grey))),
                     ),
-                  ..._tasks.map((task) {
-                    final points = task['points'] as int;
-                    return Card(
-                      child: ListTile(
-                        title: Text(task['title']),
-                        subtitle: Text(
-                          '${points >= 0 ? '+' : ''}$points 积分',
-                          style: TextStyle(color: points >= 0 ? Colors.green : Colors.red),
+                  // Group tasks by type
+                  ..._taskTypes.map((taskType) {
+                    final typeTasks = _tasks.where((t) => (t['task_type'] ?? 'daily') == taskType['key']).toList();
+                    if (typeTasks.isEmpty) return const SizedBox.shrink();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text('${taskType['icon']} ${taskType['label']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                         ),
+                        ...typeTasks.map((task) {
+                          final points = task['points'] as int;
+                          return Card(
+                            child: ListTile(
+                              title: Text(task['title']),
+                              subtitle: Text(
+                                '${points >= 0 ? '+' : ''}$points 积分',
+                                style: TextStyle(color: points >= 0 ? Colors.green : Colors.red),
+                              ),
                         trailing: isAdmin
                             ? Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -263,6 +296,9 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                       ),
                     );
                   }),
+                    ],
+                  );
+                }),
                 ],
               ),
             ),

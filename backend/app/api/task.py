@@ -31,6 +31,7 @@ def create_task(
         title=body.title,
         description=body.description,
         points=body.points,
+        task_type=body.task_type,
         family_id=admin.family_id,
     )
     db.add(task)
