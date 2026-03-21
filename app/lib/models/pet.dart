@@ -49,6 +49,13 @@ class Pet {
 
   bool get isEgg => petForm == 'egg';
 
+  String get displayName {
+    if (ownerNickname != null && ownerNickname!.isNotEmpty) {
+      return '$ownerNickname的$name';
+    }
+    return name;
+  }
+
   double get progress {
     if (levelThreshold == null || levelThreshold == 0) return 1.0;
     return (experience / levelThreshold!).clamp(0.0, 1.0);

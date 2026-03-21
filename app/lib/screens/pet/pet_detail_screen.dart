@@ -132,7 +132,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(_pet.name)),
+      appBar: AppBar(title: Text(_pet.displayName)),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
@@ -152,7 +152,7 @@ class _PetDetailScreenState extends ConsumerState<PetDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Text(_pet.name, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+                  Text(_pet.displayName, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
                   Text(_pet.ownerNickname ?? '', style: TextStyle(fontSize: 16, color: Colors.grey[500])),
                   const SizedBox(height: 16),
