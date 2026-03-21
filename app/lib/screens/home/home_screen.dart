@@ -218,7 +218,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                     Container(
                                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                                       decoration: BoxDecoration(color: Colors.orange[50], borderRadius: BorderRadius.circular(10)),
-                                                      child: Text('pet.levelName', style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+                                                      child: Text(pet.levelName, style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
                                                     ),
                                                   const SizedBox(height: 6),
                                                   ClipRRect(
