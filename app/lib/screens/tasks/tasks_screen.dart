@@ -54,6 +54,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       builder: (ctx) {
         final titleCtrl = TextEditingController();
         final pointsCtrl = TextEditingController(text: '10');
+        final timeLimitCtrl = TextEditingController(text: '30');
         return StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
             title: const Text('创建任务'),
@@ -76,9 +77,17 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                 const SizedBox(height: 8),
                 TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: '任务名称', hintText: '如：打扫房间')),
                 const SizedBox(height: 8),
-              TextField(controller: pointsCtrl, decoration: const InputDecoration(labelText: '积分（负数为减分）', hintText: '如：-10'), keyboardType: TextInputType.number),
-            ],
-          ),
+                TextField(controller: pointsCtrl, decoration: const InputDecoration(labelText: '积分（负数为减分）', hintText: '如：-10'), keyboardType: TextInputType.number),
+                if (selectedType == 'limited') ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: timeLimitCtrl,
+                    decoration: const InputDecoration(labelText: '限时（分钟）', hintText: '如：30'),
+                    keyboardType: TextInputType.number,
+                  ),
+                ],
+              ],
+            ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
             TextButton(
@@ -86,6 +95,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                 'title': titleCtrl.text,
                 'points': int.tryParse(pointsCtrl.text) ?? 10,
                 'task_type': selectedType,
+                'time_limit_minutes': selectedType == 'limited' ? (int.tryParse(timeLimitCtrl.text) ?? 30) : null,
               }),
               child: const Text('创建'),
             ),
@@ -97,11 +107,15 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     if (result == null || (result['title'] as String).isEmpty) return;
     try {
       final dio = ref.read(apiClientProvider).dio;
-      await dio.post('/api/tasks', data: {
+      final data = {
         'title': result['title'],
         'points': result['points'],
         'task_type': result['task_type'] ?? 'daily',
-      });
+      };
+      if (result['time_limit_minutes'] != null) {
+        data['time_limit_minutes'] = result['time_limit_minutes'];
+      }
+      await dio.post('/api/tasks', data: data);
       await _loadTasks();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('创建失败: $e')));
@@ -270,11 +284,12 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                         ),
                         ...typeTasks.map((task) {
                           final points = task['points'] as int;
+                          final timeLimit = task['time_limit_minutes'];
                           return Card(
                             child: ListTile(
                               title: Text(task['title']),
                               subtitle: Text(
-                                '${points >= 0 ? '+' : ''}$points 积分',
+                                '${points >= 0 ? '+' : ''}$points 积分${timeLimit != null ? ' · ⏰ ${timeLimit}分钟' : ''}',
                                 style: TextStyle(color: points >= 0 ? Colors.green : Colors.red),
                               ),
                         trailing: isAdmin

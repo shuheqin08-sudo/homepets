@@ -8,6 +8,7 @@ class TaskCreate(BaseModel):
     description: str | None = Field(default=None, max_length=1000)
     points: int = Field(default=10, ge=-1000, le=1000)
     task_type: str = Field(default="daily", pattern="^(daily|limited|challenge)$")
+    time_limit_minutes: int | None = Field(default=None, ge=1, le=1440)
 
 
 class TaskUpdate(BaseModel):
@@ -23,6 +24,7 @@ class TaskResponse(BaseModel):
     description: str | None
     points: int
     task_type: str
+    time_limit_minutes: int | None
     family_id: int
     is_active: bool
     created_at: datetime

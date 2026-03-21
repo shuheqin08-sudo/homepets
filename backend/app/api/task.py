@@ -32,6 +32,7 @@ def create_task(
         description=body.description,
         points=body.points,
         task_type=body.task_type,
+        time_limit_minutes=body.time_limit_minutes if body.task_type == "limited" else None,
         family_id=admin.family_id,
     )
     db.add(task)
