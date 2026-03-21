@@ -177,11 +177,17 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                         IconButton(onPressed: _addMember, icon: const Icon(Icons.person_add, color: Colors.orange)),
                     ],
                   ),
-                  ..._members.map((m) => Card(
-                    child: ListTile(
-                      leading: Icon(m['role'] == 'admin' ? Icons.admin_panel_settings : Icons.child_care, color: Colors.orange),
-                      title: Text(m['nickname']),
-                      subtitle: Text(m['role'] == 'admin' ? '管理员' : '成员'),
+                  ..._members.map((m) {
+                    final memberPet = _pets.where((p) => p.ownerId == m['id']).firstOrNull;
+                    final avatarText = memberPet?.displayEmoji ?? (m['role'] == 'admin' ? '👤' : '🧒');
+                    return Card(
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: Colors.orange[50],
+                          child: Text(avatarText, style: const TextStyle(fontSize: 20)),
+                        ),
+                        title: Text(m['nickname']),
+                        subtitle: Text(m['role'] == 'admin' ? '管理员' : '${memberPet?.levelName ?? '暂无宠物'}'),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -190,7 +196,8 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                         ],
                       ),
                     ),
-                  )),
+                  );
+                  }),
                   const SizedBox(height: 16),
                   // 宠物列表
                   Text(_petTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),

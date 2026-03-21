@@ -2,12 +2,40 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../providers/auth_provider.dart';
+import '../../models/pet.dart';
 
-class ProfileScreen extends ConsumerWidget {
+class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  String _avatarEmoji = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAvatar();
+  }
+
+  Future<void> _loadAvatar() async {
+    final user = ref.read(authProvider).user;
+    if (user?.familyId == null) return;
+    try {
+      final dio = ref.read(apiClientProvider).dio;
+      final resp = await dio.get('/api/families/${user!.familyId}/pets');
+      final pets = (resp.data as List).map((e) => Pet.fromJson(e)).toList();
+      final myPet = pets.where((p) => p.ownerId == user.id).firstOrNull;
+      if (myPet != null) {
+        setState(() => _avatarEmoji = myPet.displayEmoji);
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
     final user = authState.user;
     final isLoggedIn = authState.isAuthenticated;
@@ -51,7 +79,10 @@ class ProfileScreen extends ConsumerWidget {
                   CircleAvatar(
                     radius: 32,
                     backgroundColor: Colors.orange[100],
-                    child: Text(user?.nickname.substring(0, 1) ?? '?', style: const TextStyle(fontSize: 24)),
+                    child: Text(
+                      _avatarEmoji.isNotEmpty ? _avatarEmoji : (user?.nickname.substring(0, 1) ?? '?'),
+                      style: TextStyle(fontSize: _avatarEmoji.isNotEmpty ? 32 : 24),
+                    ),
                   ),
                   const SizedBox(width: 16),
                   Column(
@@ -63,7 +94,7 @@ class ProfileScreen extends ConsumerWidget {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
-                              color: user?.isAdmin == true ? Colors.orange[50] : Colors.blue[50],
+                              color: isViewOnly ? Colors.blue[50] : Colors.orange[50],
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
