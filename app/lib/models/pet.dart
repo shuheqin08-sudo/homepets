@@ -60,4 +60,9 @@ class Pet {
     if (levelThreshold == null || levelThreshold == 0) return 1.0;
     return (experience / levelThreshold!).clamp(0.0, 1.0);
   }
+
+  String get levelName {
+    const names = {0: '蛋蛋期', 1: '蛋蛋期', 2: '幼崽期', 3: '跑跑怪', 4: '捣蛋鬼', 5: '大魔王'};
+    return names[level] ?? '大魔王';
+  }
 }
