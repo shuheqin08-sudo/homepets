@@ -238,3 +238,27 @@ def my_items(
         }
         for ui, item in user_items
     ]
+
+
+@router.get("/equipped/{family_id}")
+def get_family_equipped(
+    family_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict[int, list[dict]]:
+    """Get equipped items for all members in a family. Returns {user_id: [{emoji, category, name}]}."""
+    if current_user.family_id != family_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权查看")
+    user_items = db.exec(
+        select(UserItem, ShopItem)
+        .join(ShopItem, UserItem.item_id == ShopItem.id)
+        .join(User, UserItem.user_id == User.id)
+        .where(User.family_id == family_id, UserItem.equipped.is_(True))
+    ).all()
+    result: dict[int, list[dict]] = {}
+    for ui, item in user_items:
+        uid = ui.user_id
+        if uid not in result:
+            result[uid] = []
+        result[uid].append({"emoji": item.emoji, "category": item.category, "name": item.name})
+    return result

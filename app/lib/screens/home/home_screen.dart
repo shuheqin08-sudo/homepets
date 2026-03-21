@@ -26,6 +26,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _loading = false;
   bool _sortAsc = true;
   String _petTitle = '家庭宠物';
+  Map<int, List<dynamic>> _equippedItems = {};
 
   @override
   void initState() {
@@ -42,10 +43,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final results = await Future.wait([
         dio.get('/api/families/${user!.familyId}/pets'),
         dio.get('/api/families/${user.familyId}'),
+        dio.get('/api/shop/equipped/${user.familyId}'),
       ]);
       setState(() {
         _pets = (results[0].data as List).map((e) => Pet.fromJson(e)).toList();
         _petTitle = results[1].data['pet_title'] ?? '家庭宠物';
+        // Parse equipped items: {userId: [{emoji, category, name}]}
+        final equipped = results[2].data as Map<String, dynamic>;
+        _equippedItems = {};
+        for (final entry in equipped.entries) {
+          _equippedItems[int.parse(entry.key)] = (entry.value as List).cast<dynamic>();
+        }
       });
     } catch (_) {}
     finally {
@@ -232,9 +240,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                           child: Card(
                                             elevation: 2,
                                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                            child: Padding(
-                                              padding: const EdgeInsets.all(12),
-                                              child: Column(
+                                            clipBehavior: Clip.antiAlias,
+                                            child: Stack(
+                                              children: [
+                                                // Equipped background
+                                                ...(_equippedItems[pet.ownerId] ?? [])
+                                                    .where((item) => item['category'] == 'background')
+                                                    .map((item) => Positioned.fill(
+                                                          child: Center(
+                                                            child: Text(item['emoji'] ?? '', style: TextStyle(fontSize: 80, color: Colors.grey.withValues(alpha: 0.15))),
+                                                          ),
+                                                        )),
+                                                // Equipped accessories (small icons)
+                                                ...(_equippedItems[pet.ownerId] ?? [])
+                                                    .where((item) => item['category'] == 'accessory' || item['category'] == 'clothes' || item['category'] == 'shoes')
+                                                    .toList()
+                                                    .asMap()
+                                                    .entries
+                                                    .map((entry) => Positioned(
+                                                          top: 4,
+                                                          right: 4 + entry.key * 22,
+                                                          child: Text(entry.value['emoji'] ?? '', style: const TextStyle(fontSize: 16)),
+                                                        )),
+                                                Padding(
+                                                  padding: const EdgeInsets.all(12),
+                                                  child: Column(
                                                 mainAxisAlignment: MainAxisAlignment.center,
                                                 children: [
                                                   Text(pet.displayEmoji ?? '🐾', style: const TextStyle(fontSize: 48)),
@@ -272,8 +302,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                 ],
                                               ),
                                             ),
-                                          ),
-                                        );
+                                          ],
+                                        ),
+                                      ),
+                                    );
                                       },
                                     );
                                   },
