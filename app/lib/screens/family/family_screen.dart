@@ -15,6 +15,7 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
   List<Map<String, dynamic>> _members = [];
   List<Pet> _pets = [];
   String? _familyName;
+  String _petTitle = '家庭宠物';
   bool _loading = false;
 
   @override
@@ -34,6 +35,7 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
       final petsResp = await dio.get('/api/families/${user.familyId}/pets');
       setState(() {
         _familyName = familyResp.data['name'] as String;
+        _petTitle = familyResp.data['pet_title'] ?? '家庭宠物';
         _members = (membersResp.data as List).cast<Map<String, dynamic>>();
         _pets = (petsResp.data as List).map((e) => Pet.fromJson(e)).toList();
       });
@@ -191,7 +193,7 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                   )),
                   const SizedBox(height: 16),
                   // 宠物列表
-                  const Text('家庭宠物', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text(_petTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
                   if (_pets.isEmpty)
                     const Padding(
