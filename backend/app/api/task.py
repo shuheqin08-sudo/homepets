@@ -144,7 +144,7 @@ def list_completions(
     family_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[TaskCompletion]:
+) -> list[dict]:
     if current_user.family_id != family_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权查看")
     from sqlalchemy import desc
@@ -156,4 +156,20 @@ def list_completions(
         .order_by(desc(TaskCompletion.created_at))  # type: ignore[arg-type]
         .limit(20)
     ).all()
-    return list(completions)
+    # Enrich with task info
+    result = []
+    for comp in completions:
+        task = db.get(Task, comp.task_id)
+        result.append(
+            {
+                "id": comp.id,
+                "task_id": comp.task_id,
+                "member_id": comp.member_id,
+                "status": comp.status,
+                "created_at": comp.created_at,
+                "reviewed_at": comp.reviewed_at,
+                "task_title": task.title if task else None,
+                "task_points": task.points if task else 0,
+            }
+        )
+    return result

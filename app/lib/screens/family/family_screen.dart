@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/pet.dart';
 import '../pet/pet_detail_screen.dart';
+import '../member/member_detail_screen.dart';
 
 class FamilyScreen extends ConsumerStatefulWidget {
   const FamilyScreen({super.key});
@@ -188,15 +189,26 @@ class _FamilyScreenState extends ConsumerState<FamilyScreen> {
                         ),
                         title: Text(m['nickname']),
                         subtitle: Text(m['role'] == 'admin' ? '管理员' : '${memberPet?.levelName ?? '暂无宠物'}'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (isAdmin && m['id'] != user?.id)
-                            IconButton(onPressed: () => _deleteMember(m['id'], m['nickname']), icon: const Icon(Icons.delete, size: 20, color: Colors.red)),
-                        ],
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isAdmin && m['id'] != user?.id)
+                              IconButton(onPressed: () => _deleteMember(m['id'], m['nickname']), icon: const Icon(Icons.delete, size: 20, color: Colors.red)),
+                            const Icon(Icons.chevron_right, color: Colors.grey),
+                          ],
+                        ),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => MemberDetailScreen(
+                              memberId: m['id'],
+                              nickname: m['nickname'],
+                              role: m['role'],
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  );
+                    );
                   }),
                   const SizedBox(height: 16),
                   // 宠物列表
