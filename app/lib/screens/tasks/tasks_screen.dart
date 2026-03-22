@@ -5,6 +5,22 @@ import '../../models/pet.dart';
 import '../pet/pet_detail_screen.dart';
 import 'task_detail_screen.dart';
 
+class _AppColors {
+  static const primary = Color(0xFF006B1B);
+  static const primaryContainer = Color(0xFF91F78E);
+  static const onPrimary = Color(0xFFD1FFC8);
+  static const secondary = Color(0xFF755700);
+  static const secondaryContainer = Color(0xFFFFCA4D);
+  static const tertiary = Color(0xFF005E9F);
+  static const tertiaryContainer = Color(0xFF70B5FF);
+  static const background = Color(0xFFFDF6E3);
+  static const surface = Color(0xFFFDF6E3);
+  static const surfaceContainer = Color(0xFFEFE8D2);
+  static const surfaceContainerHigh = Color(0xFFEAE2CB);
+  static const onSurface = Color(0xFF322F22);
+  static const onSurfaceVariant = Color(0xFF5F5B4D);
+}
+
 class TasksScreen extends ConsumerStatefulWidget {
   const TasksScreen({super.key});
 
@@ -16,6 +32,8 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   List<Map<String, dynamic>> _tasks = [];
   List<Map<String, dynamic>> _members = [];
   bool _loading = false;
+  int _todayCompleted = 0;
+  int _weekCompleted = 0;
 
   final _taskTypes = [
     {'key': 'daily', 'label': '日常任务', 'icon': '📋'},
@@ -40,6 +58,9 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       setState(() {
         _tasks = (tasksResp.data as List).cast<Map<String, dynamic>>();
         _members = (membersResp.data as List).cast<Map<String, dynamic>>();
+        // 计算统计数据
+        _todayCompleted = _tasks.where((t) => t['completed_today'] == true).length;
+        _weekCompleted = _tasks.where((t) => t['completed_this_week'] == true).length;
       });
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('加载失败: $e')));
@@ -62,7 +83,6 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Task type selector
                 Row(
                   children: _taskTypes.map((t) => Expanded(
                     child: Padding(
@@ -89,20 +109,20 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                 ],
               ],
             ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, {
-                'title': titleCtrl.text,
-                'points': int.tryParse(pointsCtrl.text) ?? 10,
-                'task_type': selectedType,
-                'time_limit_minutes': selectedType == 'limited' ? (int.tryParse(timeLimitCtrl.text) ?? 30) : null,
-              }),
-              child: const Text('创建'),
-            ),
-          ],
-        ),
-      );
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, {
+                  'title': titleCtrl.text,
+                  'points': int.tryParse(pointsCtrl.text) ?? 10,
+                  'task_type': selectedType,
+                  'time_limit_minutes': selectedType == 'limited' ? (int.tryParse(timeLimitCtrl.text) ?? 30) : null,
+                }),
+                child: const Text('创建'),
+              ),
+            ],
+          ),
+        );
       },
     );
     if (result == null || (result['title'] as String).isEmpty) return;
@@ -129,7 +149,6 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     int? memberId;
 
     if (isAdmin) {
-      // Admin selects which member completed the task
       memberId = await showDialog<int>(
         context: context,
         builder: (ctx) {
@@ -157,7 +176,6 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
         return;
       }
     } else {
-      // Non-admin submits for themselves
       memberId = user!.id;
     }
 
@@ -166,18 +184,12 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       await dio.post('/api/tasks/$taskId/completions', data: {'member_id': memberId});
       await _loadTasks();
 
-      // Find the member's pet and navigate to detail
-      final user = ref.read(authProvider).user;
-      if (user?.familyId != null) {
-        try {
-          final petsResp = await dio.get('/api/families/${user!.familyId}/pets');
-          final pets = (petsResp.data as List).map((e) => Pet.fromJson(e)).toList();
-          final memberPet = pets.where((p) => p.ownerId == memberId).firstOrNull;
-          if (memberPet != null && mounted) {
-            Navigator.push(context, MaterialPageRoute(builder: (_) => PetDetailScreen(pet: memberPet)));
-            return;
-          }
-        } catch (_) {}
+      final petsResp = await dio.get('/api/families/${user!.familyId}/pets');
+      final pets = (petsResp.data as List).map((e) => Pet.fromJson(e)).toList();
+      final memberPet = pets.where((p) => p.ownerId == memberId).firstOrNull;
+      if (memberPet != null && mounted) {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => PetDetailScreen(pet: memberPet)));
+        return;
       }
 
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('完成成功，积分已加')));
@@ -215,104 +227,565 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     final isAdmin = user?.isAdmin == true && !authState.viewOnly;
     final isLoggedIn = authState.isAuthenticated;
 
-    // Guest mode: show sample tasks
-    if (!isLoggedIn) {
-      final sampleTasks = [
-        {'title': '打扫房间', 'points': 10, 'emoji': '🧹'},
-        {'title': '完成作业', 'points': 20, 'emoji': '📝'},
-        {'title': '帮妈妈洗碗', 'points': 15, 'emoji': '🍽️'},
-        {'title': '早起锻炼', 'points': 10, 'emoji': '🏃'},
-        {'title': '读一本书', 'points': 25, 'emoji': '📖'},
-        {'title': '整理书桌', 'points': 5, 'emoji': '📚'},
-      ];
-      return Scaffold(
-        appBar: AppBar(title: const Text('任务')),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
+    return Scaffold(
+      backgroundColor: _AppColors.background,
+      body: Column(
+        children: [
+          // 岛屿主题头部
+          _QuestHeader(
+            isLoggedIn: isLoggedIn,
+            todayCompleted: _todayCompleted,
+            weekCompleted: _weekCompleted,
+            isAdmin: isAdmin,
+            onCreateTask: _createTask,
+          ),
+          // 内容区域
+          if (!isLoggedIn)
+            Expanded(child: _buildGuestContent())
+          else if (user?.familyId == null)
+            Expanded(child: _buildNoFamilyContent())
+          else if (_loading)
+            const Expanded(child: Center(child: CircularProgressIndicator()))
+          else
+            Expanded(child: _buildTaskContent(isAdmin)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGuestContent() {
+    final sampleTasks = [
+      {'title': '打扫房间', 'points': 10, 'emoji': '🧹', 'status': 'pending'},
+      {'title': '完成作业', 'points': 20, 'emoji': '📝', 'status': 'completed'},
+      {'title': '帮妈妈洗碗', 'points': 15, 'emoji': '🍽️', 'status': 'pending'},
+      {'title': '早起锻炼', 'points': 10, 'emoji': '🏃', 'status': 'completed'},
+      {'title': '读一本书', 'points': 25, 'emoji': '📖', 'status': 'pending'},
+      {'title': '整理书桌', 'points': 5, 'emoji': '📚', 'status': 'expired'},
+    ];
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: sampleTasks.length,
+      itemBuilder: (context, index) {
+        final task = sampleTasks[index];
+        return _QuestCard(
+          title: task['title'] as String,
+          points: task['points'] as int,
+          emoji: task['emoji'] as String,
+          status: task['status'] as String,
+          onTap: () {},
+        );
+      },
+    );
+  }
+
+  Widget _buildNoFamilyContent() {
+    return const Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _ClayIcon(icon: Icons.task_alt, size: 80),
+          SizedBox(height: 16),
+          Text('请先加入家庭组', style: TextStyle(fontSize: 18, color: _AppColors.onSurface, fontWeight: FontWeight.w600)),
+          SizedBox(height: 8),
+          Text('加入家庭后即可创建和完成任务', style: TextStyle(color: _AppColors.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTaskContent(bool isAdmin) {
+    if (_tasks.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text('示例任务（登录后可创建自己的任务）', style: TextStyle(fontSize: 13, color: Colors.grey[500])),
-            const SizedBox(height: 12),
-            ...sampleTasks.map((t) => Card(
-              child: ListTile(
-                leading: Text(t['emoji'] as String, style: const TextStyle(fontSize: 28)),
-                title: Text(t['title'] as String),
-                subtitle: Text('${t['points'] as int > 0 ? '+' : ''}${t['points']} 积分', style: TextStyle(color: (t['points'] as int) > 0 ? Colors.green : Colors.red)),
+            const Text('📋', style: TextStyle(fontSize: 64)),
+            const SizedBox(height: 16),
+            const Text('暂无任务', style: TextStyle(fontSize: 16, color: _AppColors.onSurfaceVariant)),
+            const SizedBox(height: 8),
+            if (isAdmin)
+              _ClayButton(
+                icon: Icons.add,
+                label: '创建任务',
+                onPressed: _createTask,
               ),
-            )),
           ],
         ),
       );
     }
 
-    if (user?.familyId == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('任务')),
-        body: const Center(child: Text('请先加入家庭组')),
-      );
-    }
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // 按类型分组显示任务
+        ..._taskTypes.map((taskType) {
+          final typeTasks = _tasks.where((t) => (t['task_type'] ?? 'daily') == taskType['key']).toList();
+          if (typeTasks.isEmpty) return const SizedBox.shrink();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Row(
+                  children: [
+                    Text(taskType['icon'] as String, style: const TextStyle(fontSize: 20)),
+                    const SizedBox(width: 8),
+                    Text(
+                      taskType['label'] as String,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _AppColors.onSurface),
+                    ),
+                  ],
+                ),
+              ),
+              ...typeTasks.map((task) {
+                final points = task['points'] as int;
+                final timeLimit = task['time_limit_minutes'];
+                final status = task['status'] ?? 'pending';
+                return _QuestCard(
+                  title: task['title'],
+                  points: points,
+                  emoji: _getTaskEmoji(status),
+                  status: status,
+                  timeLimit: timeLimit,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => TaskDetailScreen(
+                        task: task,
+                        onUpdated: _loadTasks,
+                      ),
+                    ),
+                  ),
+                  onComplete: status == 'pending' ? () => _submitTask(task['id']) : null,
+                  onDelete: isAdmin ? () => _deleteTask(task['id']) : null,
+                );
+              }),
+              const SizedBox(height: 8),
+            ],
+          );
+        }),
+      ],
+    );
+  }
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('任务')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _loadTasks,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
+  String _getTaskEmoji(String status) {
+    switch (status) {
+      case 'completed':
+        return '✅';
+      case 'expired':
+        return '❌';
+      default:
+        return '⏳';
+    }
+  }
+}
+
+// ============ Quest 主题组件 ============
+
+class _QuestHeader extends StatelessWidget {
+  final bool isLoggedIn;
+  final int todayCompleted;
+  final int weekCompleted;
+  final bool isAdmin;
+  final VoidCallback onCreateTask;
+
+  const _QuestHeader({
+    required this.isLoggedIn,
+    required this.todayCompleted,
+    required this.weekCompleted,
+    required this.isAdmin,
+    required this.onCreateTask,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [_AppColors.tertiaryContainer, _AppColors.onPrimary],
+        ),
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(32),
+          bottomRight: Radius.circular(32),
+        ),
+      ),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+            children: [
+              // 顶部栏
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // Add task button
+                  const Text(
+                    '⚔️ 任务大厅',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      color: _AppColors.tertiary,
+                    ),
+                  ),
                   if (isAdmin)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: IconButton(onPressed: _createTask, icon: const Icon(Icons.add_circle, color: Colors.orange, size: 28)),
+                    _ClayButton(
+                      icon: Icons.add,
+                      label: '新建',
+                      color: _AppColors.tertiary,
+                      onPressed: onCreateTask,
                     ),
-                  const SizedBox(height: 8),
-                  if (_tasks.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(32),
-                      child: Center(child: Text('暂无任务', style: TextStyle(color: Colors.grey))),
+                ],
+              ),
+              const SizedBox(height: 16),
+              // 统计卡片
+              if (isLoggedIn)
+                Row(
+                  children: [
+                    Expanded(
+                      child: _StatCard(
+                        icon: '📅',
+                        label: '今日完成',
+                        value: '$todayCompleted',
+                        color: _AppColors.primaryContainer,
+                      ),
                     ),
-                  // Group tasks by type
-                  ..._taskTypes.map((taskType) {
-                    final typeTasks = _tasks.where((t) => (t['task_type'] ?? 'daily') == taskType['key']).toList();
-                    if (typeTasks.isEmpty) return const SizedBox.shrink();
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text('${taskType['icon']} ${taskType['label']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                        ),
-                        ...typeTasks.map((task) {
-                          final points = task['points'] as int;
-                          final timeLimit = task['time_limit_minutes'];
-                          final taskTypeKey = task['task_type'] ?? 'daily';
-                          return Card(
-                            child: ListTile(
-                              title: Text(task['title']),
-                              subtitle: Text(
-                                '${points >= 0 ? '+' : ''}$points 积分${timeLimit != null ? ' · ⏰ ${timeLimit}分钟' : ''}',
-                                style: TextStyle(color: points >= 0 ? Colors.green : Colors.red),
-                              ),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => TaskDetailScreen(
-                                    task: task,
-                                    onUpdated: _loadTasks,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        }),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _StatCard(
+                        icon: '📊',
+                        label: '本周完成',
+                        value: '$weekCompleted',
+                        color: _AppColors.secondaryContainer,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: _AppColors.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: _AppColors.tertiary.withAlpha(40),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
                     ],
-                  );
-                }),
+                  ),
+                  child: const Row(
+                    children: [
+                      Text('🎯', style: TextStyle(fontSize: 28)),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('欢迎来到任务大厅！', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _AppColors.onSurface)),
+                            Text('登录后可创建和完成任务', style: TextStyle(fontSize: 12, color: _AppColors.onSurfaceVariant)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  final String icon;
+  final String label;
+  final String value;
+  final Color color;
+
+  const _StatCard({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: color.withAlpha(60),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Center(child: Text(icon, style: const TextStyle(fontSize: 20))),
+          ),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: const TextStyle(fontSize: 12, color: _AppColors.onSurfaceVariant)),
+              Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: _AppColors.onSurface)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuestCard extends StatelessWidget {
+  final String title;
+  final int points;
+  final String emoji;
+  final String status;
+  final int? timeLimit;
+  final VoidCallback onTap;
+  final VoidCallback? onComplete;
+  final VoidCallback? onDelete;
+
+  const _QuestCard({
+    required this.title,
+    required this.points,
+    required this.emoji,
+    required this.status,
+    this.timeLimit,
+    required this.onTap,
+    this.onComplete,
+    this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isCompleted = status == 'completed';
+    final isExpired = status == 'expired';
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: isCompleted
+              ? _AppColors.primaryContainer.withAlpha(100)
+              : isExpired
+                  ? _AppColors.surfaceContainer
+                  : _AppColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: isCompleted
+                  ? _AppColors.primary.withAlpha(30)
+                  : _AppColors.onSurface.withAlpha(15),
+              blurRadius: 8,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            // 状态图标
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: isCompleted
+                    ? _AppColors.primaryContainer
+                    : isExpired
+                        ? _AppColors.surfaceContainerHigh
+                        : _AppColors.secondaryContainer,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Center(child: Text(emoji, style: const TextStyle(fontSize: 24))),
+            ),
+            const SizedBox(width: 12),
+            // 任务信息
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: isExpired ? _AppColors.onSurfaceVariant : _AppColors.onSurface,
+                      decoration: isCompleted ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Text(
+                        '${points >= 0 ? '+' : ''}$points 经验',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: points >= 0 ? _AppColors.primary : _AppColors.onSurfaceVariant,
+                        ),
+                      ),
+                      if (timeLimit != null) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          '⏰ ${timeLimit}分钟',
+                          style: const TextStyle(fontSize: 12, color: _AppColors.onSurfaceVariant),
+                        ),
+                      ],
+                    ],
+                  ),
                 ],
               ),
             ),
+            // 操作按钮
+            if (onComplete != null && !isCompleted && !isExpired)
+              _SmallClayButton(
+                icon: Icons.check,
+                color: _AppColors.primary,
+                onPressed: onComplete!,
+              ),
+            if (onDelete != null) ...[
+              const SizedBox(width: 8),
+              _SmallClayButton(
+                icon: Icons.delete_outline,
+                color: _AppColors.onSurfaceVariant,
+                onPressed: onDelete!,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ClayButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onPressed;
+
+  const _ClayButton({
+    required this.icon,
+    required this.label,
+    this.color = _AppColors.primary,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: _AppColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: color.withAlpha(40),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 4),
+              Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SmallClayButton extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final VoidCallback onPressed;
+
+  const _SmallClayButton({
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: _AppColors.surface,
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: [
+              BoxShadow(
+                color: color.withAlpha(30),
+                blurRadius: 4,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Icon(icon, size: 18, color: color),
+        ),
+      ),
+    );
+  }
+}
+
+class _ClayIcon extends StatelessWidget {
+  final IconData icon;
+  final double size;
+
+  const _ClayIcon({required this.icon, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: _AppColors.surfaceContainer,
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: _AppColors.tertiary.withAlpha(30),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Icon(icon, size: size * 0.5, color: _AppColors.onSurfaceVariant),
     );
   }
 }

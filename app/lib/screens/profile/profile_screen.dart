@@ -4,6 +4,22 @@ import 'package:go_router/go_router.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/pet.dart';
 
+class _AppColors {
+  static const primary = Color(0xFF006B1B);
+  static const primaryContainer = Color(0xFF91F78E);
+  static const onPrimary = Color(0xFFD1FFC8);
+  static const secondary = Color(0xFF755700);
+  static const secondaryContainer = Color(0xFFFFCA4D);
+  static const tertiary = Color(0xFF005E9F);
+  static const tertiaryContainer = Color(0xFF70B5FF);
+  static const background = Color(0xFFFDF6E3);
+  static const surface = Color(0xFFFDF6E3);
+  static const surfaceContainer = Color(0xFFEFE8D2);
+  static const surfaceContainerHigh = Color(0xFFEAE2CB);
+  static const onSurface = Color(0xFF322F22);
+  static const onSurfaceVariant = Color(0xFF5F5B4D);
+}
+
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
@@ -13,6 +29,8 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String _avatarEmoji = '';
+  int _completedTasks = 0;
+  int _totalExperience = 0;
 
   @override
   void initState() {
@@ -29,7 +47,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final pets = (resp.data as List).map((e) => Pet.fromJson(e)).toList();
       final myPet = pets.where((p) => p.ownerId == user.id).firstOrNull;
       if (myPet != null) {
-        setState(() => _avatarEmoji = myPet.displayEmoji);
+        setState(() {
+          _avatarEmoji = myPet.displayEmoji;
+          _totalExperience = myPet.experience;
+        });
       }
     } catch (_) {}
   }
@@ -40,125 +61,103 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final user = authState.user;
     final isLoggedIn = authState.isAuthenticated;
     final isViewOnly = authState.viewOnly;
-    final isAdmin = user?.isAdmin == true && !isViewOnly;
 
-    if (!isLoggedIn) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('我的')),
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+    return Scaffold(
+      backgroundColor: _AppColors.background,
+      body: Column(
+        children: [
+          // 个人资料头部
+          _ProfileHeader(
+            isLoggedIn: isLoggedIn,
+            nickname: user?.nickname ?? '',
+            avatarEmoji: _avatarEmoji,
+            isAdmin: user?.isAdmin == true,
+            isViewOnly: isViewOnly,
+            points: user?.points ?? 0,
+          ),
+          // 内容区域
+          if (!isLoggedIn)
+            Expanded(child: _buildGuestContent())
+          else
+            Expanded(child: _buildProfileContent(user, isViewOnly)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGuestContent() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const _ClayIcon(icon: Icons.person, size: 80),
+          const SizedBox(height: 16),
+          const Text('未登录', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: _AppColors.onSurface)),
+          const SizedBox(height: 8),
+          const Text('登录后可管理家庭和宠物', style: TextStyle(color: _AppColors.onSurfaceVariant)),
+          const SizedBox(height: 24),
+          _ClayButton(
+            icon: Icons.login,
+            label: '登录 / 注册',
+            onPressed: () => context.go('/login'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProfileContent(user, bool isViewOnly) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          // 统计卡片
+          Row(
             children: [
-              const CircleAvatar(radius: 40, backgroundColor: Colors.orange, child: Icon(Icons.person, size: 40, color: Colors.white)),
-              const SizedBox(height: 16),
-              const Text('未登录', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              const Text('登录后可管理家庭和宠物', style: TextStyle(color: Colors.grey)),
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                onPressed: () => context.go('/login'),
-                icon: const Icon(Icons.login),
-                label: const Text('登录 / 注册'),
+              Expanded(
+                child: _StatCard(
+                  icon: '✅',
+                  label: '完成任务',
+                  value: '$_completedTasks',
+                  color: _AppColors.primaryContainer,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _StatCard(
+                  icon: '⭐',
+                  label: '总经验',
+                  value: '$_totalExperience',
+                  color: _AppColors.secondaryContainer,
+                ),
               ),
             ],
           ),
-        ),
-      );
-    }
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('个人中心')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 32,
-                    backgroundColor: Colors.orange[100],
-                    child: Text(
-                      _avatarEmoji.isNotEmpty ? _avatarEmoji : (user?.nickname.substring(0, 1) ?? '?'),
-                      style: TextStyle(fontSize: _avatarEmoji.isNotEmpty ? 32 : 24),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(user?.nickname ?? '', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: isViewOnly ? Colors.blue[50] : Colors.orange[50],
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              isViewOnly ? '观看模式' : (user?.isAdmin == true ? '管理员模式' : '观看模式'),
-                              style: TextStyle(
-                                color: isViewOnly ? Colors.blue : Colors.orange,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.green[50],
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              '积分: ${user?.points ?? 0}',
-                              style: const TextStyle(
-                                color: Colors.green,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+          const SizedBox(height: 24),
+          // 菜单列表
+          _MenuItem(
+            icon: Icons.edit,
+            iconColor: _AppColors.primary,
+            title: '编辑资料',
+            onTap: () => _editProfile(context, ref),
           ),
-          const SizedBox(height: 16),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.edit),
-                  title: const Text('编辑资料'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _editProfile(context, ref),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.info_outline),
-                  title: const Text('关于'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _showAbout(context),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.logout, color: Colors.red),
-                  title: const Text('退出登录', style: TextStyle(color: Colors.red)),
-                  onTap: () async {
-                    await ref.read(authProvider.notifier).logout();
-                    if (context.mounted) context.go('/home');
-                  },
-                ),
-              ],
-            ),
+          _MenuItem(
+            icon: Icons.info_outline,
+            iconColor: _AppColors.tertiary,
+            title: '关于',
+            onTap: () => _showAbout(context),
+          ),
+          const SizedBox(height: 24),
+          // 退出登录按钮
+          _MenuItem(
+            icon: Icons.logout,
+            iconColor: Colors.red,
+            title: '退出登录',
+            titleColor: Colors.red,
+            onTap: () async {
+              await ref.read(authProvider.notifier).logout();
+              if (context.mounted) context.go('/home');
+            },
           ),
         ],
       ),
@@ -203,6 +202,366 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         content: const Text('家庭宠物养成系统\n版本: 1.0.0\n\n通过任务互动喂养宠物，增进亲子关系。'),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('确定'))],
       ),
+    );
+  }
+}
+
+// ============ 个人资料主题组件 ============
+
+class _ProfileHeader extends StatelessWidget {
+  final bool isLoggedIn;
+  final String nickname;
+  final String avatarEmoji;
+  final bool isAdmin;
+  final bool isViewOnly;
+  final int points;
+
+  const _ProfileHeader({
+    required this.isLoggedIn,
+    required this.nickname,
+    required this.avatarEmoji,
+    required this.isAdmin,
+    required this.isViewOnly,
+    required this.points,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [_AppColors.primaryContainer, _AppColors.onPrimary],
+        ),
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(32),
+          bottomRight: Radius.circular(32),
+        ),
+      ),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+            children: [
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    '👤 个人中心',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      color: _AppColors.primary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              if (isLoggedIn)
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: _AppColors.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: _AppColors.primary.withAlpha(40),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      // 头像
+                      Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
+                          color: _AppColors.secondaryContainer,
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: [
+                            BoxShadow(
+                              color: _AppColors.secondary.withAlpha(40),
+                              blurRadius: 8,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Center(
+                          child: Text(
+                            avatarEmoji.isNotEmpty ? avatarEmoji : (nickname.isNotEmpty ? nickname.substring(0, 1) : '?'),
+                            style: TextStyle(fontSize: avatarEmoji.isNotEmpty ? 36 : 28, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      // 用户信息
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              nickname,
+                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: _AppColors.onSurface),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: isViewOnly ? _AppColors.tertiaryContainer : _AppColors.secondaryContainer,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    isViewOnly ? '观看模式' : (isAdmin ? '管理员' : '成员'),
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _AppColors.onSurface),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: _AppColors.primaryContainer,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    '💰 $points',
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _AppColors.primary),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: _AppColors.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: _AppColors.primary.withAlpha(40),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: const Row(
+                    children: [
+                      Text('🏝️', style: TextStyle(fontSize: 28)),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('欢迎来到个人中心！', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _AppColors.onSurface)),
+                            Text('登录后管理你的资料和宠物', style: TextStyle(fontSize: 12, color: _AppColors.onSurfaceVariant)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  final String icon;
+  final String label;
+  final String value;
+  final Color color;
+
+  const _StatCard({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: color.withAlpha(60),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Center(child: Text(icon, style: const TextStyle(fontSize: 20))),
+          ),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: const TextStyle(fontSize: 12, color: _AppColors.onSurfaceVariant)),
+              Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _AppColors.onSurface)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MenuItem extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final Color? titleColor;
+  final VoidCallback onTap;
+
+  const _MenuItem({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    this.titleColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: _AppColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: _AppColors.onSurface.withAlpha(15),
+              blurRadius: 8,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: iconColor.withAlpha(30),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: iconColor, size: 22),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: titleColor ?? _AppColors.onSurface,
+                ),
+              ),
+            ),
+            Icon(Icons.chevron_right, color: _AppColors.onSurfaceVariant.withAlpha(150)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ClayButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  const _ClayButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          decoration: BoxDecoration(
+            color: _AppColors.primary,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: _AppColors.primary.withAlpha(60),
+                blurRadius: 8,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 20, color: Colors.white),
+              const SizedBox(width: 8),
+              Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ClayIcon extends StatelessWidget {
+  final IconData icon;
+  final double size;
+
+  const _ClayIcon({required this.icon, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: _AppColors.surfaceContainer,
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: _AppColors.primary.withAlpha(30),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Icon(icon, size: size * 0.5, color: _AppColors.onSurfaceVariant),
     );
   }
 }
