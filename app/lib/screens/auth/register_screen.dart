@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../providers/auth_provider.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -25,15 +26,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 
   Future<void> _register() async {
-    if (!_formKey.currentState!.validate()) return;
-    final success = await ref.read(authProvider.notifier).register(
-          _phoneController.text,
-          _passwordController.text,
-          _nicknameController.text,
-        );
-    if (success && mounted) {
-      context.go('/home');
+    if (!_formKey.currentState!.validate()) {
+      return;
     }
+
+    FocusScope.of(context).unfocus();
+    await ref
+        .read(authProvider.notifier)
+        .register(
+          _phoneController.text.trim(),
+          _passwordController.text,
+          _nicknameController.text.trim(),
+        );
   }
 
   @override
@@ -41,6 +45,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final authState = ref.watch(authProvider);
 
     return Scaffold(
+      backgroundColor: const Color(0xFFFDF6E3),
       appBar: AppBar(title: const Text('注册')),
       body: SafeArea(
         child: Padding(
@@ -56,7 +61,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     prefixIcon: Icon(Icons.person),
                     border: OutlineInputBorder(),
                   ),
-                  validator: (v) => v == null || v.isEmpty ? '请输入昵称' : null,
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return '请输入昵称';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -67,7 +77,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     prefixIcon: Icon(Icons.phone),
                     border: OutlineInputBorder(),
                   ),
-                  validator: (v) => v == null || v.length < 11 ? '请输入有效手机号' : null,
+                  validator: (value) {
+                    if (value == null || value.trim().length < 11) {
+                      return '请输入有效手机号';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -78,11 +93,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     prefixIcon: Icon(Icons.lock),
                     border: OutlineInputBorder(),
                   ),
-                  validator: (v) => v == null || v.length < 6 ? '密码至少6位' : null,
+                  validator: (value) {
+                    if (value == null || value.length < 6) {
+                      return '密码至少 6 位';
+                    }
+                    return null;
+                  },
                 ),
                 if (authState.error != null) ...[
                   const SizedBox(height: 8),
-                  Text(authState.error!, style: const TextStyle(color: Colors.red)),
+                  Text(
+                    authState.error!,
+                    style: const TextStyle(color: Colors.red),
+                  ),
                 ],
                 const SizedBox(height: 24),
                 SizedBox(
@@ -91,7 +114,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   child: FilledButton(
                     onPressed: authState.isLoading ? null : _register,
                     child: authState.isLoading
-                        ? const CircularProgressIndicator()
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
                         : const Text('注册'),
                   ),
                 ),

@@ -48,6 +48,8 @@ dependencies:
   cached_network_image: ^3.4.1
 
   cupertino_icons: ^1.0.8
+  flame: ^1.36.0
+  flame_riverpod: ^5.4.21
 
 dev_dependencies:
   flutter_test:
@@ -68,6 +70,10 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  assets:
+    - assets/images/pets/
+    - assets/images/ui/
+    - assets/scenes/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
@@ -99,3 +105,4 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+

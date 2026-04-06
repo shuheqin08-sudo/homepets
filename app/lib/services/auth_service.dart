@@ -11,11 +11,10 @@ class AuthService {
     required String password,
     required String nickname,
   }) async {
-    final response = await _apiClient.dio.post('/api/auth/register', data: {
-      'phone': phone,
-      'password': password,
-      'nickname': nickname,
-    });
+    final response = await _apiClient.dio.post(
+      '/api/auth/register',
+      data: {'phone': phone, 'password': password, 'nickname': nickname},
+    );
     return response.data as Map<String, dynamic>;
   }
 
@@ -23,13 +22,17 @@ class AuthService {
     required String phone,
     required String password,
   }) async {
-    final response = await _apiClient.dio.post('/api/auth/login', data: {
-      'phone': phone,
-      'password': password,
-    });
+    final response = await _apiClient.dio.post(
+      '/api/auth/login',
+      data: {'phone': phone, 'password': password},
+    );
     final token = response.data['access_token'] as String;
     await _apiClient.saveToken(token);
     return token;
+  }
+
+  Future<String?> getSavedToken() async {
+    return _apiClient.getToken();
   }
 
   Future<User> getMe() async {

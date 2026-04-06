@@ -29,6 +29,7 @@ backend/.coverage
 backend/dist/
 backend/*.egg-info/
 backend/test.db
+backend/homepets.db
 
 # ── Flutter (app) ──────────────────────────────────
 app/.dart_tool/

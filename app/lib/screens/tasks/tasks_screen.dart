@@ -1,25 +1,29 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../providers/auth_provider.dart';
-import '../../models/pet.dart';
-import '../pet/pet_detail_screen.dart';
-import 'task_detail_screen.dart';
+import 'dart:ui' as ui;
 
-class _AppColors {
-  static const primary = Color(0xFF006B1B);
-  static const primaryContainer = Color(0xFF91F78E);
-  static const onPrimary = Color(0xFFD1FFC8);
-  static const secondary = Color(0xFF755700);
-  static const secondaryContainer = Color(0xFFFFCA4D);
-  static const tertiary = Color(0xFF005E9F);
-  static const tertiaryContainer = Color(0xFF70B5FF);
-  static const background = Color(0xFFFDF6E3);
-  static const surface = Color(0xFFFDF6E3);
-  static const surfaceContainer = Color(0xFFEFE8D2);
-  static const surfaceContainerHigh = Color(0xFFEAE2CB);
-  static const onSurface = Color(0xFF322F22);
-  static const onSurfaceVariant = Color(0xFF5F5B4D);
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/api_error_helper.dart';
+import '../../models/pet.dart';
+import '../../providers/auth_provider.dart';
+import '../pet/pet_detail_screen.dart';
+import '../quest/quest_log_screen.dart';
+import 'completed_task_detail_screen.dart';
+
+class _TaskColors {
+  static const background = Color(0xFFF6EFD9);
+  static const panel = Color(0xFFF0E6CF);
+  static const panelSoft = Color(0xFFF5EEDA);
+  static const border = Color(0xFFDDD1B5);
+  static const text = Color(0xFF3C2E17);
+  static const muted = Color(0xFF7D7057);
+  static const green = Color(0xFF0A7C27);
+  static const blue = Color(0xFF1E78D7);
+  static const danger = Color(0xFFB44935);
 }
+
+enum _TaskMenuAction { edit, delete, cancel }
 
 class TasksScreen extends ConsumerStatefulWidget {
   const TasksScreen({super.key});
@@ -30,16 +34,12 @@ class TasksScreen extends ConsumerStatefulWidget {
 
 class _TasksScreenState extends ConsumerState<TasksScreen> {
   List<Map<String, dynamic>> _tasks = [];
+  List<Map<String, dynamic>> _recentCompletions = [];
   List<Map<String, dynamic>> _members = [];
   bool _loading = false;
   int _todayCompleted = 0;
   int _weekCompleted = 0;
-
-  final _taskTypes = [
-    {'key': 'daily', 'label': '日常任务', 'icon': '📋'},
-    {'key': 'limited', 'label': '限时任务', 'icon': '⏰'},
-    {'key': 'challenge', 'label': '挑战任务', 'icon': '🏆'},
-  ];
+  ui.Image? _taskMenuSpriteImage;
 
   @override
   void initState() {
@@ -47,99 +47,326 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     _loadTasks();
   }
 
+  @override
+  void dispose() {
+    _taskMenuSpriteImage?.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadTasks() async {
     final user = ref.read(authProvider).user;
-    if (user?.familyId == null) return;
+    if (user?.familyId == null) {
+      return;
+    }
+
     setState(() => _loading = true);
     try {
       final dio = ref.read(apiClientProvider).dio;
-      final tasksResp = await dio.get('/api/families/${user!.familyId}/tasks');
-      final membersResp = await dio.get('/api/families/${user.familyId}/members');
+      final responses = await Future.wait([
+        dio.get('/api/families/${user!.familyId}/tasks/overview'),
+        dio.get('/api/families/${user.familyId}/members'),
+      ]);
+
+      if (!mounted) {
+        return;
+      }
+
+      final overview = Map<String, dynamic>.from(responses[0].data as Map);
       setState(() {
-        _tasks = (tasksResp.data as List).cast<Map<String, dynamic>>();
-        _members = (membersResp.data as List).cast<Map<String, dynamic>>();
-        // 计算统计数据
-        _todayCompleted = _tasks.where((t) => t['completed_today'] == true).length;
-        _weekCompleted = _tasks.where((t) => t['completed_this_week'] == true).length;
+        _tasks = ((overview['active_tasks'] ?? const []) as List)
+            .map((item) => Map<String, dynamic>.from(item as Map))
+            .toList();
+        _recentCompletions =
+            ((overview['recent_completions'] ?? const []) as List)
+                .map((item) => Map<String, dynamic>.from(item as Map))
+                .toList();
+        _members = (responses[1].data as List)
+            .map((item) => Map<String, dynamic>.from(item as Map))
+            .toList();
+        _todayCompleted = _asInt(overview['today_completed_count']);
+        _weekCompleted = _asInt(overview['week_completed_count']);
       });
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('加载失败: $e')));
+    } catch (error) {
+      if (mounted) {
+        showFriendlyApiErrorSnackBar(
+          context,
+          error,
+          fallbackMessage: '加载任务失败，请稍后重试',
+        );
+      }
     } finally {
-      setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+      }
     }
   }
 
-  Future<void> _createTask() async {
-    String selectedType = 'daily';
-    final result = await showDialog<Map<String, dynamic>>(
+  Future<ui.Image> _loadTaskMenuSpriteImage() async {
+    final image = _taskMenuSpriteImage;
+    if (image != null) {
+      return image;
+    }
+
+    final data = await rootBundle.load(
+      'assets/images/ui/task_context_menu_sheet.png',
+    );
+    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+    final frame = await codec.getNextFrame();
+    _taskMenuSpriteImage = frame.image;
+    return frame.image;
+  }
+
+  Future<Map<String, dynamic>?> _showTaskEditDialog({
+    required String title,
+    String initialTitle = '',
+    int initialPoints = 10,
+  }) async {
+    final titleController = TextEditingController(text: initialTitle);
+    final pointsController = TextEditingController(text: '$initialPoints');
+    String? titleError;
+    String? pointsError;
+
+    return showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (ctx) {
-        final titleCtrl = TextEditingController();
-        final pointsCtrl = TextEditingController(text: '10');
-        final timeLimitCtrl = TextEditingController(text: '30');
+      builder: (dialogContext) {
         return StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('创建任务'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: _taskTypes.map((t) => Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: ChoiceChip(
-                        label: Text('${t['icon']} ${t['label']}', style: const TextStyle(fontSize: 11)),
-                        selected: selectedType == t['key'],
-                        onSelected: (_) => setDialogState(() => selectedType = t['key'] as String),
+          builder: (context, setDialogState) {
+            return Dialog(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: _TaskColors.text,
                       ),
                     ),
-                  )).toList(),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: titleController,
+                      decoration: InputDecoration(
+                        labelText: '任务名',
+                        errorText: titleError,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: pointsController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: '积分',
+                        errorText: pointsError,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.pop(dialogContext),
+                            child: const Text('取消'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () {
+                              final trimmedTitle = titleController.text.trim();
+                              final points = int.tryParse(
+                                pointsController.text.trim(),
+                              );
+                              setDialogState(() {
+                                titleError = trimmedTitle.isEmpty
+                                    ? '请输入任务名'
+                                    : null;
+                                pointsError = points == null ? '请输入有效整数' : null;
+                              });
+                              if (trimmedTitle.isEmpty || points == null) {
+                                return;
+                              }
+                              Navigator.pop(dialogContext, {
+                                'title': trimmedTitle,
+                                'points': points,
+                              });
+                            },
+                            child: const Text('保存修改'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: '任务名称', hintText: '如：打扫房间')),
-                const SizedBox(height: 8),
-                TextField(controller: pointsCtrl, decoration: const InputDecoration(labelText: '积分（负数为减分）', hintText: '如：-10'), keyboardType: TextInputType.number),
-                if (selectedType == 'limited') ...[
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: timeLimitCtrl,
-                    decoration: const InputDecoration(labelText: '限时（分钟）', hintText: '如：30'),
-                    keyboardType: TextInputType.number,
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, {
-                  'title': titleCtrl.text,
-                  'points': int.tryParse(pointsCtrl.text) ?? 10,
-                  'task_type': selectedType,
-                  'time_limit_minutes': selectedType == 'limited' ? (int.tryParse(timeLimitCtrl.text) ?? 30) : null,
-                }),
-                child: const Text('创建'),
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
-    if (result == null || (result['title'] as String).isEmpty) return;
+  }
+
+  Future<void> _createTask() async {
+    final result = await _showTaskEditDialog(title: '创建任务');
+    if (result == null) {
+      return;
+    }
     try {
       final dio = ref.read(apiClientProvider).dio;
-      final data = {
-        'title': result['title'],
-        'points': result['points'],
-        'task_type': result['task_type'] ?? 'daily',
-      };
-      if (result['time_limit_minutes'] != null) {
-        data['time_limit_minutes'] = result['time_limit_minutes'];
-      }
-      await dio.post('/api/tasks', data: data);
+      await dio.post('/api/tasks', data: result);
       await _loadTasks();
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('创建失败: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('任务已创建')));
+      }
+    } catch (error) {
+      if (mounted) {
+        showFriendlyApiErrorSnackBar(
+          context,
+          error,
+          fallbackMessage: '创建任务失败，请稍后重试',
+        );
+      }
+    }
+  }
+
+  Future<void> _editTask(Map<String, dynamic> task) async {
+    final result = await _showTaskEditDialog(
+      title: '编辑任务',
+      initialTitle: (task['title'] ?? '').toString(),
+      initialPoints: _asInt(task['points'], fallback: 10),
+    );
+    if (result == null) {
+      return;
+    }
+    try {
+      final dio = ref.read(apiClientProvider).dio;
+      await dio.put('/api/tasks/${task['id']}', data: result);
+      await _loadTasks();
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('任务已更新')));
+      }
+    } catch (error) {
+      if (mounted) {
+        showFriendlyApiErrorSnackBar(
+          context,
+          error,
+          fallbackMessage: '保存失败，请稍后重试',
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteTask(Map<String, dynamic> task) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('确认删除'),
+        content: Text('确定删除任务「${(task['title'] ?? '').toString()}」吗？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text(
+              '确认删除',
+              style: TextStyle(color: _TaskColors.danger),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
+    try {
+      final dio = ref.read(apiClientProvider).dio;
+      await dio.delete('/api/tasks/${task['id']}');
+      await _loadTasks();
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('任务已删除')));
+      }
+    } catch (error) {
+      if (mounted) {
+        showFriendlyApiErrorSnackBar(
+          context,
+          error,
+          fallbackMessage: '删除失败，请稍后重试',
+        );
+      }
+    }
+  }
+
+  Future<void> _showTaskMenu(
+    LongPressStartDetails details,
+    Map<String, dynamic> task,
+  ) async {
+    _TaskMenuAction? action;
+    try {
+      final spriteImage = await _loadTaskMenuSpriteImage();
+      if (!mounted) {
+        return;
+      }
+      action = await showGeneralDialog<_TaskMenuAction>(
+        context: context,
+        barrierLabel: 'task_menu',
+        barrierDismissible: true,
+        barrierColor: Colors.transparent,
+        transitionDuration: const Duration(milliseconds: 120),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return _TaskSpriteMenuOverlay(
+            spriteImage: spriteImage,
+            pressPosition: details.globalPosition,
+          );
+        },
+        transitionBuilder: (context, animation, secondaryAnimation, child) {
+          return FadeTransition(opacity: animation, child: child);
+        },
+      );
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      final overlayBox =
+          Overlay.of(context).context.findRenderObject() as RenderBox?;
+      if (overlayBox != null) {
+        final position = RelativeRect.fromRect(
+          Rect.fromLTWH(
+            details.globalPosition.dx,
+            details.globalPosition.dy,
+            1,
+            1,
+          ),
+          Offset.zero & overlayBox.size,
+        );
+        action = await showMenu<_TaskMenuAction>(
+          context: context,
+          position: position,
+          items: const [
+            PopupMenuItem(value: _TaskMenuAction.edit, child: Text('编辑')),
+            PopupMenuItem(value: _TaskMenuAction.delete, child: Text('删除')),
+            PopupMenuItem(value: _TaskMenuAction.cancel, child: Text('取消')),
+          ],
+        );
+      }
+    }
+
+    if (action == _TaskMenuAction.edit) {
+      await _editTask(task);
+      return;
+    }
+    if (action == _TaskMenuAction.delete) {
+      await _deleteTask(task);
     }
   }
 
@@ -151,73 +378,104 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     if (isAdmin) {
       memberId = await showDialog<int>(
         context: context,
-        builder: (ctx) {
-          int? selected;
+        builder: (dialogContext) {
+          int? selectedMember;
           return StatefulBuilder(
-            builder: (context, setDialogState) => AlertDialog(
-              title: const Text('选择完成成员'),
-              content: DropdownButton<int>(
-                isExpanded: true,
-                value: selected,
-                hint: const Text('请选择成员'),
-                items: _members.map((m) => DropdownMenuItem(value: m['id'] as int, child: Text(m['nickname']))).toList(),
-                onChanged: (v) => setDialogState(() => selected = v),
-              ),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-                TextButton(onPressed: () => Navigator.pop(ctx, selected), child: const Text('确定')),
-              ],
-            ),
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                title: const Text('选择完成成员'),
+                content: DropdownButton<int>(
+                  isExpanded: true,
+                  value: selectedMember,
+                  hint: const Text('请选择成员'),
+                  items: _members.map((member) {
+                    return DropdownMenuItem<int>(
+                      value: member['id'] as int,
+                      child: Text((member['nickname'] ?? '').toString()),
+                    );
+                  }).toList(),
+                  onChanged: (value) =>
+                      setDialogState(() => selectedMember = value),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('取消'),
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        Navigator.pop(dialogContext, selectedMember),
+                    child: const Text('确定'),
+                  ),
+                ],
+              );
+            },
           );
         },
       );
       if (memberId == null) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请选择完成成员')));
         return;
       }
     } else {
-      memberId = user!.id;
+      memberId = user?.id;
+    }
+    if (memberId == null) {
+      return;
     }
 
     try {
       final dio = ref.read(apiClientProvider).dio;
-      await dio.post('/api/tasks/$taskId/completions', data: {'member_id': memberId});
+      await dio.post(
+        '/api/tasks/$taskId/completions',
+        data: {'member_id': memberId},
+      );
       await _loadTasks();
 
-      final petsResp = await dio.get('/api/families/${user!.familyId}/pets');
-      final pets = (petsResp.data as List).map((e) => Pet.fromJson(e)).toList();
-      final memberPet = pets.where((p) => p.ownerId == memberId).firstOrNull;
-      if (memberPet != null && mounted) {
-        Navigator.push(context, MaterialPageRoute(builder: (_) => PetDetailScreen(pet: memberPet)));
-        return;
+      final petsResponse = await dio.get(
+        '/api/families/${user!.familyId}/pets',
+      );
+      final pets = (petsResponse.data as List)
+          .map((item) => Pet.fromJson(Map<String, dynamic>.from(item as Map)))
+          .toList();
+      Pet? memberPet;
+      for (final pet in pets) {
+        if (pet.ownerId == memberId) {
+          memberPet = pet;
+          break;
+        }
       }
-
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('完成成功，积分已加')));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('提交失败: $e')));
+      if (memberPet != null && mounted) {
+        await Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute(builder: (_) => PetDetailScreen(pet: memberPet!)),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        showFriendlyApiErrorSnackBar(
+          context,
+          error,
+          fallbackMessage: '提交任务失败，请稍后重试',
+        );
+      }
     }
   }
 
-  Future<void> _deleteTask(int taskId) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('确认删除'),
-        content: const Text('确定删除此任务吗？'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除', style: TextStyle(color: Colors.red))),
-        ],
-      ),
-    );
-    if (confirm != true) return;
-    try {
-      final dio = ref.read(apiClientProvider).dio;
-      await dio.delete('/api/tasks/$taskId');
-      await _loadTasks();
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('删除失败: $e')));
+  int _asInt(dynamic value, {int fallback = 0}) {
+    if (value is int) {
+      return value;
     }
+    if (value is num) {
+      return value.toInt();
+    }
+    return int.tryParse('$value') ?? fallback;
+  }
+
+  String _formatCompletionTime(dynamic value) {
+    final date = DateTime.tryParse((value ?? '').toString());
+    if (date == null) {
+      return '';
+    }
+    return '${date.month}/${date.day} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
   }
 
   @override
@@ -225,567 +483,504 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     final authState = ref.watch(authProvider);
     final user = authState.user;
     final isAdmin = user?.isAdmin == true && !authState.viewOnly;
-    final isLoggedIn = authState.isAuthenticated;
 
     return Scaffold(
-      backgroundColor: _AppColors.background,
-      body: Column(
-        children: [
-          // 岛屿主题头部
-          _QuestHeader(
-            isLoggedIn: isLoggedIn,
-            todayCompleted: _todayCompleted,
-            weekCompleted: _weekCompleted,
-            isAdmin: isAdmin,
-            onCreateTask: _createTask,
+      backgroundColor: _TaskColors.background,
+      appBar: AppBar(
+        backgroundColor: _TaskColors.panelSoft,
+        title: const Text('任务列表'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.menu_book_rounded),
+            onPressed: () {
+              Navigator.of(
+                context,
+                rootNavigator: true,
+              ).push(MaterialPageRoute(builder: (_) => const QuestLogScreen()));
+            },
           ),
-          // 内容区域
-          if (!isLoggedIn)
-            Expanded(child: _buildGuestContent())
-          else if (user?.familyId == null)
-            Expanded(child: _buildNoFamilyContent())
-          else if (_loading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
-          else
-            Expanded(child: _buildTaskContent(isAdmin)),
+          if (isAdmin)
+            IconButton(
+              icon: const Icon(Icons.add_rounded),
+              onPressed: _createTask,
+            ),
         ],
       ),
-    );
-  }
-
-  Widget _buildGuestContent() {
-    final sampleTasks = [
-      {'title': '打扫房间', 'points': 10, 'emoji': '🧹', 'status': 'pending'},
-      {'title': '完成作业', 'points': 20, 'emoji': '📝', 'status': 'completed'},
-      {'title': '帮妈妈洗碗', 'points': 15, 'emoji': '🍽️', 'status': 'pending'},
-      {'title': '早起锻炼', 'points': 10, 'emoji': '🏃', 'status': 'completed'},
-      {'title': '读一本书', 'points': 25, 'emoji': '📖', 'status': 'pending'},
-      {'title': '整理书桌', 'points': 5, 'emoji': '📚', 'status': 'expired'},
-    ];
-
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: sampleTasks.length,
-      itemBuilder: (context, index) {
-        final task = sampleTasks[index];
-        return _QuestCard(
-          title: task['title'] as String,
-          points: task['points'] as int,
-          emoji: task['emoji'] as String,
-          status: task['status'] as String,
-          onTap: () {},
-        );
-      },
-    );
-  }
-
-  Widget _buildNoFamilyContent() {
-    return const Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _ClayIcon(icon: Icons.task_alt, size: 80),
-          SizedBox(height: 16),
-          Text('请先加入家庭组', style: TextStyle(fontSize: 18, color: _AppColors.onSurface, fontWeight: FontWeight.w600)),
-          SizedBox(height: 8),
-          Text('加入家庭后即可创建和完成任务', style: TextStyle(color: _AppColors.onSurfaceVariant)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTaskContent(bool isAdmin) {
-    if (_tasks.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text('📋', style: TextStyle(fontSize: 64)),
-            const SizedBox(height: 16),
-            const Text('暂无任务', style: TextStyle(fontSize: 16, color: _AppColors.onSurfaceVariant)),
-            const SizedBox(height: 8),
-            if (isAdmin)
-              _ClayButton(
-                icon: Icons.add,
-                label: '创建任务',
-                onPressed: _createTask,
-              ),
-          ],
-        ),
-      );
-    }
-
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // 按类型分组显示任务
-        ..._taskTypes.map((taskType) {
-          final typeTasks = _tasks.where((t) => (t['task_type'] ?? 'daily') == taskType['key']).toList();
-          if (typeTasks.isEmpty) return const SizedBox.shrink();
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(
-                  children: [
-                    Text(taskType['icon'] as String, style: const TextStyle(fontSize: 20)),
-                    const SizedBox(width: 8),
-                    Text(
-                      taskType['label'] as String,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _AppColors.onSurface),
-                    ),
-                  ],
-                ),
-              ),
-              ...typeTasks.map((task) {
-                final points = task['points'] as int;
-                final timeLimit = task['time_limit_minutes'];
-                final status = task['status'] ?? 'pending';
-                return _QuestCard(
-                  title: task['title'],
-                  points: points,
-                  emoji: _getTaskEmoji(status),
-                  status: status,
-                  timeLimit: timeLimit,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => TaskDetailScreen(
-                        task: task,
-                        onUpdated: _loadTasks,
-                      ),
-                    ),
-                  ),
-                  onComplete: status == 'pending' ? () => _submitTask(task['id']) : null,
-                  onDelete: isAdmin ? () => _deleteTask(task['id']) : null,
-                );
-              }),
-              const SizedBox(height: 8),
-            ],
-          );
-        }),
-      ],
-    );
-  }
-
-  String _getTaskEmoji(String status) {
-    switch (status) {
-      case 'completed':
-        return '✅';
-      case 'expired':
-        return '❌';
-      default:
-        return '⏳';
-    }
-  }
-}
-
-// ============ Quest 主题组件 ============
-
-class _QuestHeader extends StatelessWidget {
-  final bool isLoggedIn;
-  final int todayCompleted;
-  final int weekCompleted;
-  final bool isAdmin;
-  final VoidCallback onCreateTask;
-
-  const _QuestHeader({
-    required this.isLoggedIn,
-    required this.todayCompleted,
-    required this.weekCompleted,
-    required this.isAdmin,
-    required this.onCreateTask,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [_AppColors.tertiaryContainer, _AppColors.onPrimary],
-        ),
-        borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(32),
-          bottomRight: Radius.circular(32),
-        ),
-      ),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: Column(
-            children: [
-              // 顶部栏
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      body: !authState.isAuthenticated
+          ? const Center(child: Text('请先登录后再查看任务'))
+          : user?.familyId == null
+          ? const Center(child: Text('加入家庭后，这里会展示当前任务'))
+          : _loading
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: _loadTasks,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
                 children: [
-                  const Text(
-                    '⚔️ 任务大厅',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      color: _AppColors.tertiary,
-                    ),
-                  ),
-                  if (isAdmin)
-                    _ClayButton(
-                      icon: Icons.add,
-                      label: '新建',
-                      color: _AppColors.tertiary,
-                      onPressed: onCreateTask,
-                    ),
+                  _buildStatsCard(),
+                  const SizedBox(height: 12),
+                  if (_tasks.isEmpty) _buildEmptyCard(isAdmin),
+                  ..._tasks.map((task) => _buildTaskCard(task, isAdmin)),
+                  const SizedBox(height: 12),
+                  _buildRecentCompletionSection(),
                 ],
               ),
-              const SizedBox(height: 16),
-              // 统计卡片
-              if (isLoggedIn)
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatCard(
-                        icon: '📅',
-                        label: '今日完成',
-                        value: '$todayCompleted',
-                        color: _AppColors.primaryContainer,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _StatCard(
-                        icon: '📊',
-                        label: '本周完成',
-                        value: '$weekCompleted',
-                        color: _AppColors.secondaryContainer,
-                      ),
-                    ),
-                  ],
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: _AppColors.surface,
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _AppColors.tertiary.withAlpha(40),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: const Row(
-                    children: [
-                      Text('🎯', style: TextStyle(fontSize: 28)),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('欢迎来到任务大厅！', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _AppColors.onSurface)),
-                            Text('登录后可创建和完成任务', style: TextStyle(fontSize: 12, color: _AppColors.onSurfaceVariant)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
-}
 
-class _StatCard extends StatelessWidget {
-  final String icon;
-  final String label;
-  final String value;
-  final Color color;
-
-  const _StatCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildStatsCard() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: _AppColors.surface,
+        color: _TaskColors.panelSoft,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: color.withAlpha(60),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: _TaskColors.border),
       ),
       child: Row(
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(12),
+          Expanded(
+            child: _buildStatTile(
+              '今日完成',
+              '$_todayCompleted',
+              Icons.today_rounded,
+              _TaskColors.green,
             ),
-            child: Center(child: Text(icon, style: const TextStyle(fontSize: 20))),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _buildStatTile(
+              '本周完成',
+              '$_weekCompleted',
+              Icons.insights_rounded,
+              _TaskColors.blue,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatTile(
+    String label,
+    String value,
+    IconData icon,
+    Color color,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: _TaskColors.panel,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _TaskColors.border),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color),
+          const SizedBox(width: 8),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontSize: 12, color: _AppColors.onSurfaceVariant)),
-              Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: _AppColors.onSurface)),
+              Text(
+                label,
+                style: const TextStyle(fontSize: 12, color: _TaskColors.muted),
+              ),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ],
           ),
         ],
       ),
     );
   }
+
+  Widget _buildEmptyCard(bool isAdmin) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: _TaskColors.panelSoft,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: _TaskColors.border),
+      ),
+      child: Column(
+        children: [
+          const Text(
+            '暂无任务',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          const Text('先创建一个任务吧', style: TextStyle(color: _TaskColors.muted)),
+          if (isAdmin) ...[
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              onPressed: _createTask,
+              icon: const Icon(Icons.add),
+              label: const Text('创建任务'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTaskCard(Map<String, dynamic> task, bool isAdmin) {
+    final status = (task['status'] ?? 'pending').toString();
+    final points = _asInt(task['points']);
+    final color = status == 'completed' ? _TaskColors.green : _TaskColors.blue;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: _TaskColors.panel,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _TaskColors.border),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onLongPressStart: isAdmin
+              ? (details) => _showTaskMenu(details, task)
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: color.withValues(alpha: 0.14),
+                  child: Icon(Icons.task_alt_rounded, color: color),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        (task['title'] ?? '').toString(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${points >= 0 ? '+' : ''}$points 积分',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: _TaskColors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                status == 'pending'
+                    ? FilledButton(
+                        onPressed: () => _submitTask(task['id'] as int),
+                        child: const Text('完成'),
+                      )
+                    : const Chip(label: Text('已完成')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecentCompletionSection() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _TaskColors.panelSoft,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _TaskColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '最近完成',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          if (_recentCompletions.isEmpty)
+            const Text('还没有完成记录', style: TextStyle(color: _TaskColors.muted))
+          else
+            ..._recentCompletions.map((log) => _buildRecentCompletionCard(log)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecentCompletionCard(Map<String, dynamic> log) {
+    final points = _asInt(log['points']);
+    final isTaskActive = log['is_task_active'] == true;
+    final memberNickname = (log['member_nickname'] ?? '').toString();
+    final color = isTaskActive ? _TaskColors.green : _TaskColors.muted;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).push(
+              MaterialPageRoute(
+                builder: (_) => CompletedTaskDetailScreen(log: log),
+              ),
+            );
+          },
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: _TaskColors.panel,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: _TaskColors.border),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.check_circle_outline_rounded, color: color),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${(log['title'] ?? '').toString()} · ${points >= 0 ? '+' : ''}$points'
+                    '${memberNickname.isEmpty ? '' : ' · $memberNickname'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  _formatCompletionTime(log['completed_at']),
+                  style: const TextStyle(fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _QuestCard extends StatelessWidget {
-  final String title;
-  final int points;
-  final String emoji;
-  final String status;
-  final int? timeLimit;
-  final VoidCallback onTap;
-  final VoidCallback? onComplete;
-  final VoidCallback? onDelete;
+class _TaskMenuSpriteRegions {
+  const _TaskMenuSpriteRegions._();
 
-  const _QuestCard({
-    required this.title,
-    required this.points,
-    required this.emoji,
-    required this.status,
-    this.timeLimit,
-    required this.onTap,
-    this.onComplete,
-    this.onDelete,
+  // Computed sprite regions from assets/task_context_menu_sheet.png
+  // panel: x=2,y=197,w=138,h=171
+  // button normal: x=186,y=198,w=122,h=56
+  // button pressed: x=186,y=256,w=121,h=53
+  // button disabled: x=185,y=312,w=122,h=56
+  static const Rect panel = Rect.fromLTWH(2, 197, 138, 171);
+  static const Rect buttonNormal = Rect.fromLTWH(186, 198, 122, 56);
+  static const Rect buttonPressed = Rect.fromLTWH(186, 256, 121, 53);
+  static const Rect buttonDisabled = Rect.fromLTWH(185, 312, 122, 56);
+}
+
+class _TaskSpriteMenuOverlay extends StatefulWidget {
+  const _TaskSpriteMenuOverlay({
+    required this.spriteImage,
+    required this.pressPosition,
   });
+
+  final ui.Image spriteImage;
+  final Offset pressPosition;
+
+  @override
+  State<_TaskSpriteMenuOverlay> createState() => _TaskSpriteMenuOverlayState();
+}
+
+class _TaskSpriteMenuOverlayState extends State<_TaskSpriteMenuOverlay> {
+  static const double _menuWidth = 220;
+  static const double _rowWidth = 174;
+  static const double _rowStartY = 8;
+  static const double _rowGap = 6;
+  static const double _screenPadding = 8;
+
+  _TaskMenuAction? _pressedAction;
+
+  double get _menuHeight =>
+      _menuWidth *
+      (_TaskMenuSpriteRegions.panel.height /
+          _TaskMenuSpriteRegions.panel.width);
+  double get _rowHeight =>
+      _rowWidth *
+      (_TaskMenuSpriteRegions.buttonNormal.height /
+          _TaskMenuSpriteRegions.buttonNormal.width);
+  double get _rowLeft => (_menuWidth - _rowWidth) / 2;
+
+  Rect _rowRect(int index) {
+    final top = _rowStartY + index * (_rowHeight + _rowGap);
+    return Rect.fromLTWH(_rowLeft, top, _rowWidth, _rowHeight);
+  }
+
+  Offset _menuOffset(Size screenSize) {
+    final preferredBelow = widget.pressPosition.dy + 8;
+    var left = widget.pressPosition.dx;
+    var top = preferredBelow;
+
+    if (left + _menuWidth > screenSize.width - _screenPadding) {
+      left = screenSize.width - _menuWidth - _screenPadding;
+    }
+    if (left < _screenPadding) {
+      left = _screenPadding;
+    }
+
+    if (top + _menuHeight > screenSize.height - _screenPadding) {
+      top = widget.pressPosition.dy - _menuHeight - 8;
+    }
+    if (top < _screenPadding) {
+      top = _screenPadding;
+    }
+    return Offset(left, top);
+  }
+
+  void _closeWith(_TaskMenuAction action) {
+    Navigator.of(context).pop(action);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final isCompleted = status == 'completed';
-    final isExpired = status == 'expired';
+    final screenSize = MediaQuery.sizeOf(context);
+    final menuOffset = _menuOffset(screenSize);
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: isCompleted
-              ? _AppColors.primaryContainer.withAlpha(100)
-              : isExpired
-                  ? _AppColors.surfaceContainer
-                  : _AppColors.surface,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: isCompleted
-                  ? _AppColors.primary.withAlpha(30)
-                  : _AppColors.onSurface.withAlpha(15),
-              blurRadius: 8,
-              offset: const Offset(0, 4),
+    return Material(
+      color: Colors.transparent,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _closeWith(_TaskMenuAction.cancel),
             ),
-          ],
-        ),
-        child: Row(
-          children: [
-            // 状态图标
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: isCompleted
-                    ? _AppColors.primaryContainer
-                    : isExpired
-                        ? _AppColors.surfaceContainerHigh
-                        : _AppColors.secondaryContainer,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Center(child: Text(emoji, style: const TextStyle(fontSize: 24))),
-            ),
-            const SizedBox(width: 12),
-            // 任务信息
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+          Positioned(
+            left: menuOffset.dx,
+            top: menuOffset.dy,
+            child: SizedBox(
+              width: _menuWidth,
+              height: _menuHeight,
+              child: Stack(
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: isExpired ? _AppColors.onSurfaceVariant : _AppColors.onSurface,
-                      decoration: isCompleted ? TextDecoration.lineThrough : null,
+                  CustomPaint(
+                    size: Size(_menuWidth, _menuHeight),
+                    painter: _TaskSpriteMenuPainter(
+                      spriteImage: widget.spriteImage,
+                      pressedAction: _pressedAction,
+                      rowRects: List<Rect>.generate(3, _rowRect),
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Text(
-                        '${points >= 0 ? '+' : ''}$points 经验',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: points >= 0 ? _AppColors.primary : _AppColors.onSurfaceVariant,
-                        ),
-                      ),
-                      if (timeLimit != null) ...[
-                        const SizedBox(width: 8),
-                        Text(
-                          '⏰ ${timeLimit}分钟',
-                          style: const TextStyle(fontSize: 12, color: _AppColors.onSurfaceVariant),
-                        ),
-                      ],
-                    ],
+                  _buildMenuHitArea(
+                    index: 0,
+                    action: _TaskMenuAction.edit,
+                    label: '编辑',
+                    textColor: _TaskColors.text,
+                  ),
+                  _buildMenuHitArea(
+                    index: 1,
+                    action: _TaskMenuAction.delete,
+                    label: '删除',
+                    textColor: _TaskColors.danger,
+                  ),
+                  _buildMenuHitArea(
+                    index: 2,
+                    action: _TaskMenuAction.cancel,
+                    label: '取消',
+                    textColor: _TaskColors.muted,
                   ),
                 ],
               ),
             ),
-            // 操作按钮
-            if (onComplete != null && !isCompleted && !isExpired)
-              _SmallClayButton(
-                icon: Icons.check,
-                color: _AppColors.primary,
-                onPressed: onComplete!,
-              ),
-            if (onDelete != null) ...[
-              const SizedBox(width: 8),
-              _SmallClayButton(
-                icon: Icons.delete_outline,
-                color: _AppColors.onSurfaceVariant,
-                onPressed: onDelete!,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ClayButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onPressed;
-
-  const _ClayButton({
-    required this.icon,
-    required this.label,
-    this.color = _AppColors.primary,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: _AppColors.surface,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                color: color.withAlpha(40),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 18, color: color),
-              const SizedBox(width: 4),
-              Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SmallClayButton extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final VoidCallback onPressed;
-
-  const _SmallClayButton({
-    required this.icon,
-    required this.color,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: _AppColors.surface,
-            borderRadius: BorderRadius.circular(10),
-            boxShadow: [
-              BoxShadow(
-                color: color.withAlpha(30),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Icon(icon, size: 18, color: color),
-        ),
-      ),
-    );
-  }
-}
-
-class _ClayIcon extends StatelessWidget {
-  final IconData icon;
-  final double size;
-
-  const _ClayIcon({required this.icon, required this.size});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: _AppColors.surfaceContainer,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: _AppColors.tertiary.withAlpha(30),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: Icon(icon, size: size * 0.5, color: _AppColors.onSurfaceVariant),
     );
+  }
+
+  Widget _buildMenuHitArea({
+    required int index,
+    required _TaskMenuAction action,
+    required String label,
+    required Color textColor,
+  }) {
+    final rect = _rowRect(index);
+    return Positioned(
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressedAction = action),
+        onTapCancel: () => setState(() => _pressedAction = null),
+        onTapUp: (_) => setState(() => _pressedAction = null),
+        onTap: () => _closeWith(action),
+        child: Center(
+          child: Text(
+            label,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TaskSpriteMenuPainter extends CustomPainter {
+  const _TaskSpriteMenuPainter({
+    required this.spriteImage,
+    required this.pressedAction,
+    required this.rowRects,
+  });
+
+  final ui.Image spriteImage;
+  final _TaskMenuAction? pressedAction;
+  final List<Rect> rowRects;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint();
+    canvas.drawImageRect(
+      spriteImage,
+      _TaskMenuSpriteRegions.panel,
+      Offset.zero & size,
+      paint,
+    );
+
+    for (var index = 0; index < rowRects.length; index++) {
+      final action = _TaskMenuAction.values[index];
+      final isPressed = pressedAction == action;
+      final srcRect = switch (action) {
+        _TaskMenuAction.cancel =>
+          isPressed
+              ? _TaskMenuSpriteRegions.buttonPressed
+              : _TaskMenuSpriteRegions.buttonDisabled,
+        _ =>
+          isPressed
+              ? _TaskMenuSpriteRegions.buttonPressed
+              : _TaskMenuSpriteRegions.buttonNormal,
+      };
+      canvas.drawImageRect(spriteImage, srcRect, rowRects[index], paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TaskSpriteMenuPainter oldDelegate) {
+    return oldDelegate.pressedAction != pressedAction ||
+        oldDelegate.spriteImage != spriteImage;
   }
 }

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../providers/auth_provider.dart';
 import '../../models/pet.dart';
+import '../../models/user.dart';
+import '../../providers/auth_provider.dart';
+import '../member/member_detail_screen.dart';
+import '../member/member_home_screen.dart';
 
 class _AppColors {
   static const primary = Color(0xFF006B1B);
@@ -15,7 +18,6 @@ class _AppColors {
   static const background = Color(0xFFFDF6E3);
   static const surface = Color(0xFFFDF6E3);
   static const surfaceContainer = Color(0xFFEFE8D2);
-  static const surfaceContainerHigh = Color(0xFFEAE2CB);
   static const onSurface = Color(0xFF322F22);
   static const onSurfaceVariant = Color(0xFF5F5B4D);
 }
@@ -29,7 +31,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String _avatarEmoji = '';
-  int _completedTasks = 0;
+  final int _completedTasks = 0;
   int _totalExperience = 0;
 
   @override
@@ -76,10 +78,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             points: user?.points ?? 0,
           ),
           // 内容区域
-          if (!isLoggedIn)
+          if (!isLoggedIn || user == null)
             Expanded(child: _buildGuestContent())
           else
-            Expanded(child: _buildProfileContent(user, isViewOnly)),
+            Expanded(child: _buildProfileContent(user)),
         ],
       ),
     );
@@ -92,9 +94,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         children: [
           const _ClayIcon(icon: Icons.person, size: 80),
           const SizedBox(height: 16),
-          const Text('未登录', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: _AppColors.onSurface)),
+          const Text(
+            '未登录',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: _AppColors.onSurface,
+            ),
+          ),
           const SizedBox(height: 8),
-          const Text('登录后可管理家庭和宠物', style: TextStyle(color: _AppColors.onSurfaceVariant)),
+          const Text(
+            '登录后可管理家庭和宠物',
+            style: TextStyle(color: _AppColors.onSurfaceVariant),
+          ),
           const SizedBox(height: 24),
           _ClayButton(
             icon: Icons.login,
@@ -106,7 +118,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildProfileContent(user, bool isViewOnly) {
+  Widget _buildProfileContent(User user) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -142,6 +154,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             onTap: () => _editProfile(context, ref),
           ),
           _MenuItem(
+            icon: Icons.cottage_rounded,
+            iconColor: _AppColors.secondary,
+            title: '成员主页',
+            onTap: () => _openMemberHome(context),
+          ),
+          _MenuItem(
+            icon: Icons.badge_outlined,
+            iconColor: _AppColors.tertiary,
+            title: '我的成员详情',
+            onTap: () => _openMyMemberProfile(context),
+          ),
+          _MenuItem(
             icon: Icons.info_outline,
             iconColor: _AppColors.tertiary,
             title: '关于',
@@ -156,10 +180,38 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             titleColor: Colors.red,
             onTap: () async {
               await ref.read(authProvider.notifier).logout();
-              if (context.mounted) context.go('/home');
+              if (!mounted) {
+                return;
+              }
+              context.go('/home');
             },
           ),
         ],
+      ),
+    );
+  }
+
+  void _openMemberHome(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const MemberHomeScreen()),
+    );
+  }
+
+  void _openMyMemberProfile(BuildContext context) {
+    final user = ref.read(authProvider).user;
+    if (user == null) {
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MemberDetailScreen(
+          memberId: user.id,
+          nickname: user.nickname,
+          role: user.isAdmin ? 'admin' : 'member',
+        ),
       ),
     );
   }
@@ -167,30 +219,49 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void _editProfile(BuildContext context, WidgetRef ref) {
     final user = ref.read(authProvider).user;
     final nicknameCtrl = TextEditingController(text: user?.nickname);
+    final messenger = ScaffoldMessenger.of(context);
+
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('编辑资料'),
-        content: TextField(controller: nicknameCtrl, decoration: const InputDecoration(labelText: '昵称')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-          TextButton(
-            onPressed: () async {
-              if (nicknameCtrl.text.isEmpty) return;
-              try {
-                final dio = ref.read(apiClientProvider).dio;
-                await dio.put('/api/users/${user!.id}', data: {'nickname': nicknameCtrl.text});
-                await ref.read(authProvider.notifier).refreshUser();
-                if (ctx.mounted) Navigator.pop(ctx);
-                if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('修改成功')));
-              } catch (e) {
-                if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('修改失败: $e')));
-              }
-            },
-            child: const Text('保存'),
+      builder: (dialogCtx) {
+        return AlertDialog(
+          title: const Text('编辑资料'),
+          content: TextField(
+            controller: nicknameCtrl,
+            decoration: const InputDecoration(labelText: '昵称'),
           ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () async {
+                if (nicknameCtrl.text.isEmpty) return;
+                try {
+                  final dio = ref.read(apiClientProvider).dio;
+                  await dio.put(
+                    '/api/users/${user!.id}',
+                    data: {'nickname': nicknameCtrl.text},
+                  );
+                  if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                  await ref.read(authProvider.notifier).refreshUser();
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text('修改成功')),
+                  );
+                } catch (e) {
+                  if (dialogCtx.mounted) {
+                    ScaffoldMessenger.of(dialogCtx).showSnackBar(
+                      SnackBar(content: Text('修改失败: $e')),
+                    );
+                  }
+                }
+              },
+              child: const Text('保存'),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -198,9 +269,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('关于 HomePets'),
+        title: const Text('关于家庭宠物'),
         content: const Text('家庭宠物养成系统\n版本: 1.0.0\n\n通过任务互动喂养宠物，增进亲子关系。'),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('确定'))],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('确定'),
+          ),
+        ],
       ),
     );
   }
@@ -291,8 +367,15 @@ class _ProfileHeader extends StatelessWidget {
                         ),
                         child: Center(
                           child: Text(
-                            avatarEmoji.isNotEmpty ? avatarEmoji : (nickname.isNotEmpty ? nickname.substring(0, 1) : '?'),
-                            style: TextStyle(fontSize: avatarEmoji.isNotEmpty ? 36 : 28, fontWeight: FontWeight.w700),
+                            avatarEmoji.isNotEmpty
+                                ? avatarEmoji
+                                : (nickname.isNotEmpty
+                                      ? nickname.substring(0, 1)
+                                      : ''),
+                            style: TextStyle(
+                              fontSize: avatarEmoji.isNotEmpty ? 36 : 28,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ),
@@ -304,32 +387,54 @@ class _ProfileHeader extends StatelessWidget {
                           children: [
                             Text(
                               nickname,
-                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: _AppColors.onSurface),
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                color: _AppColors.onSurface,
+                              ),
                             ),
                             const SizedBox(height: 8),
                             Row(
                               children: [
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: isViewOnly ? _AppColors.tertiaryContainer : _AppColors.secondaryContainer,
+                                    color: isViewOnly
+                                        ? _AppColors.tertiaryContainer
+                                        : _AppColors.secondaryContainer,
                                     borderRadius: BorderRadius.circular(10),
                                   ),
                                   child: Text(
-                                    isViewOnly ? '观看模式' : (isAdmin ? '管理员' : '成员'),
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _AppColors.onSurface),
+                                    isViewOnly
+                                        ? '观看模式'
+                                        : (isAdmin ? '管理员' : '成员'),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: _AppColors.onSurface,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 8),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: _AppColors.primaryContainer,
                                     borderRadius: BorderRadius.circular(10),
                                   ),
                                   child: Text(
                                     '💰 $points',
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _AppColors.primary),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: _AppColors.primary,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -342,7 +447,10 @@ class _ProfileHeader extends StatelessWidget {
                 )
               else
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   decoration: BoxDecoration(
                     color: _AppColors.surface,
                     borderRadius: BorderRadius.circular(20),
@@ -362,8 +470,21 @@ class _ProfileHeader extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('欢迎来到个人中心！', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: _AppColors.onSurface)),
-                            Text('登录后管理你的资料和宠物', style: TextStyle(fontSize: 12, color: _AppColors.onSurfaceVariant)),
+                            Text(
+                              '欢迎来到个人中心！',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: _AppColors.onSurface,
+                              ),
+                            ),
+                            Text(
+                              '登录后管理你的资料和宠物',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: _AppColors.onSurfaceVariant,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -415,14 +536,29 @@ class _StatCard extends StatelessWidget {
               color: color,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Center(child: Text(icon, style: const TextStyle(fontSize: 20))),
+            child: Center(
+              child: Text(icon, style: const TextStyle(fontSize: 20)),
+            ),
           ),
           const SizedBox(width: 12),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: const TextStyle(fontSize: 12, color: _AppColors.onSurfaceVariant)),
-              Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _AppColors.onSurface)),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: _AppColors.onSurfaceVariant,
+                ),
+              ),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: _AppColors.onSurface,
+                ),
+              ),
             ],
           ),
         ],
@@ -486,7 +622,10 @@ class _MenuItem extends StatelessWidget {
                 ),
               ),
             ),
-            Icon(Icons.chevron_right, color: _AppColors.onSurfaceVariant.withAlpha(150)),
+            Icon(
+              Icons.chevron_right,
+              color: _AppColors.onSurfaceVariant.withAlpha(150),
+            ),
           ],
         ),
       ),
@@ -530,7 +669,14 @@ class _ClayButton extends StatelessWidget {
             children: [
               Icon(icon, size: 20, color: Colors.white),
               const SizedBox(width: 8),
-              Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
             ],
           ),
         ),

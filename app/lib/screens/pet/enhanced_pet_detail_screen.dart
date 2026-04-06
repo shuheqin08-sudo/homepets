@@ -139,7 +139,7 @@ class _EnhancedPetDetailScreenState
                     const Icon(Icons.bolt, color: Colors.white, size: 16),
                     const SizedBox(width: 4),
                     Text(
-                      'Level ${pet.level}',
+                      '等级 ${pet.level}',
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
@@ -151,7 +151,7 @@ class _EnhancedPetDetailScreenState
             ],
           ),
           const SizedBox(height: 16),
-          Text(pet.displayEmoji ?? '🐾', style: const TextStyle(fontSize: 80)),
+          Text(pet.displayEmoji, style: const TextStyle(fontSize: 80)),
           const SizedBox(height: 8),
           Text(
             pet.name,
@@ -391,7 +391,7 @@ class _EnhancedPetDetailScreenState
                   textAlign: TextAlign.center,
                 ),
                 Text(
-                  'Lv. $level',
+                  '等级 $level',
                   style: TextStyle(fontSize: 10, color: Colors.grey[500]),
                 ),
               ],
@@ -522,13 +522,11 @@ class _EnhancedPetDetailScreenState
 class _NavItem extends StatelessWidget {
   final IconData icon;
   final String label;
-  final bool isActive;
   final VoidCallback onTap;
 
   const _NavItem({
     required this.icon,
     required this.label,
-    this.isActive = false,
     required this.onTap,
   });
 
@@ -542,14 +540,14 @@ class _NavItem extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: isActive ? Colors.orange : Colors.grey, size: 24),
+            Icon(icon, color: Colors.grey, size: 24),
             const SizedBox(height: 2),
             Text(
               label,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 10,
-                color: isActive ? Colors.orange : Colors.grey,
-                fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+                color: Colors.grey,
+                fontWeight: FontWeight.normal,
               ),
             ),
           ],

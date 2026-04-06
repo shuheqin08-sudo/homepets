@@ -150,6 +150,8 @@ def update_family(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="家庭组不存在")
     if family.owner_id != admin.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权操作此家庭组")
+    if body.name is not None:
+        family.name = body.name
     if body.pet_title is not None:
         family.pet_title = body.pet_title
     db.add(family)

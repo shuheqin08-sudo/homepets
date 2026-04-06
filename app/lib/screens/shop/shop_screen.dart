@@ -1,21 +1,19 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/api_error_helper.dart';
 import '../../providers/auth_provider.dart';
 
-class _AppColors {
-  static const primary = Color(0xFF006B1B);
-  static const primaryContainer = Color(0xFF91F78E);
-  static const onPrimary = Color(0xFFD1FFC8);
-  static const secondary = Color(0xFF755700);
-  static const secondaryContainer = Color(0xFFFFCA4D);
-  static const tertiary = Color(0xFF005E9F);
-  static const tertiaryContainer = Color(0xFF70B5FF);
-  static const background = Color(0xFFFDF6E3);
-  static const surface = Color(0xFFFDF6E3);
-  static const surfaceContainer = Color(0xFFEFE8D2);
-  static const surfaceContainerHigh = Color(0xFFEAE2CB);
-  static const onSurface = Color(0xFF322F22);
-  static const onSurfaceVariant = Color(0xFF5F5B4D);
+class _ShopPalette {
+  static const woodDark = Color(0xFF8C643D);
+  static const paper = Color(0xFFF7F0DE);
+  static const text = Color(0xFF503A23);
+  static const muted = Color(0xFF7D664A);
+  static const green = Color(0xFF4D8C54);
+  static const greenDark = Color(0xFF2E6636);
+  static const softGreen = Color(0xFFDCEACF);
 }
 
 class ShopScreen extends ConsumerStatefulWidget {
@@ -25,119 +23,308 @@ class ShopScreen extends ConsumerStatefulWidget {
   ConsumerState<ShopScreen> createState() => _ShopScreenState();
 }
 
-class _ShopScreenState extends ConsumerState<ShopScreen> with SingleTickerProviderStateMixin {
-  List<dynamic> _items = [];
-  List<dynamic> _myItems = [];
-  List<dynamic> _members = [];
+class _ShopScreenState extends ConsumerState<ShopScreen>
+    with SingleTickerProviderStateMixin {
+  static const _backgroundAsset = 'assets/images/ui/green.png';
+  static const _storeAsset = 'assets/images/ui/store_foreground.png';
+  static const _pageSize = 4;
+
+  final List<Map<String, dynamic>> _items = <Map<String, dynamic>>[];
+  final List<Map<String, dynamic>> _myItems = <Map<String, dynamic>>[];
+  final List<Map<String, dynamic>> _members = <Map<String, dynamic>>[];
+
   bool _loading = true;
-  late TabController _tabController;
-  String _selectedCategory = '';
   int? _selectedMemberId;
   int _selectedMemberPoints = 0;
-  final _searchController = TextEditingController();
-  bool _isGridView = true;
+  int _pageIndex = 0;
 
-  final _categories = [
-    {'key': '', 'label': '全部', 'icon': '🏪'},
-    {'key': 'skin', 'label': '皮肤', 'icon': '🎨'},
-    {'key': 'background', 'label': '背景', 'icon': '🌈'},
-    {'key': 'clothes', 'label': '衣服', 'icon': '👕'},
-    {'key': 'shoes', 'label': '鞋子', 'icon': '👟'},
-    {'key': 'accessory', 'label': '饰品', 'icon': '💎'},
-  ];
+  late final AnimationController _entryController;
+  late final Animation<double> _fadeAnimation;
+  late final Animation<Offset> _slideAnimation;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _entryController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 760),
+    );
+    _fadeAnimation = CurvedAnimation(
+      parent: _entryController,
+      curve: const Interval(0, 0.62, curve: Curves.easeOut),
+    );
+    _slideAnimation =
+        Tween<Offset>(begin: const Offset(0, 0.06), end: Offset.zero).animate(
+          CurvedAnimation(parent: _entryController, curve: Curves.easeOutCubic),
+        );
+
+    _entryController.forward();
     _loadData();
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
-    _tabController.dispose();
+    _entryController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadData() async {
-    setState(() => _loading = true);
-    try {
-      final user = ref.read(authProvider).user;
-      final dio = ref.read(apiClientProvider).dio;
-      final uidParams = _selectedMemberId != null ? {'user_id': _selectedMemberId} : <String, dynamic>{};
-      final catParams = _selectedCategory.isNotEmpty ? {'category': _selectedCategory} : <String, dynamic>{};
-      final itemParams = {...catParams, ...uidParams};
-      final results = await Future.wait([
-        dio.get('/api/shop/items', queryParameters: itemParams),
-        dio.get('/api/shop/my-items', queryParameters: uidParams),
-        if (user?.familyId != null) dio.get('/api/families/${user!.familyId}/members'),
-      ]);
-      setState(() {
-        _items = results[0].data as List;
-        _myItems = results[1].data as List;
-        if (results.length > 2) {
-          _members = results[2].data as List;
-          if (_selectedMemberId == null && _members.isNotEmpty) {
-            final me = _members.firstWhere((m) => m['id'] == user?.id, orElse: () => _members.first);
-            _selectedMemberId = me['id'];
-            _selectedMemberPoints = me['points'] ?? 0;
-          } else if (_selectedMemberId != null) {
-            final selected = _members.firstWhere((m) => m['id'] == _selectedMemberId, orElse: () => {'points': 0});
-            _selectedMemberPoints = selected['points'] ?? 0;
-          }
-        }
-      });
-    } catch (_) {}
-    finally {
-      setState(() => _loading = false);
+  List<Map<String, dynamic>> _toMapList(dynamic data) {
+    if (data is! List) {
+      return const <Map<String, dynamic>>[];
     }
+    return data
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
   }
 
-  Future<void> _buyItem(int itemId, String name, int price) async {
-    if (_selectedMemberPoints < price) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('积分不足')));
+  int? _toInt(dynamic value) {
+    if (value is int) {
+      return value;
+    }
+    if (value is num) {
+      return value.toInt();
+    }
+    if (value is String) {
+      return int.tryParse(value);
+    }
+    return null;
+  }
+
+  Future<void> _loadData() async {
+    final user = ref.read(authProvider).user;
+
+    if (!mounted) {
       return;
     }
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('确认购买'),
-        content: Text('使用 $price 积分购买"$name"？'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('购买')),
-        ],
-      ),
-    );
-    if (confirm != true) return;
+
+    setState(() {
+      _loading = true;
+    });
+
     try {
       final dio = ref.read(apiClientProvider).dio;
-      final data = {'item_id': itemId};
-      if (_selectedMemberId != null) data['for_user_id'] = _selectedMemberId!;
-      final resp = await dio.post('/api/shop/buy', data: data);
-      await ref.read(authProvider.notifier).refreshUser();
-      await _loadData();
-      if (mounted) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _tabController.animateTo(1);
-        });
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('购买成功！剩余积分: ${resp.data['remaining_points']}')));
+      final userParams = _selectedMemberId != null
+          ? <String, dynamic>{'user_id': _selectedMemberId}
+          : <String, dynamic>{};
+
+      final responses = await Future.wait<dynamic>([
+        dio.get('/api/shop/items', queryParameters: userParams),
+        dio.get('/api/shop/my-items', queryParameters: userParams),
+        if (user?.familyId != null)
+          dio.get('/api/families/${user!.familyId}/members'),
+      ]);
+
+      if (!mounted) {
+        return;
       }
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('购买失败: $e')));
+
+      final items = _toMapList(responses[0].data);
+      final myItems = _toMapList(responses[1].data);
+      final members = responses.length > 2
+          ? _toMapList(responses[2].data)
+          : <Map<String, dynamic>>[];
+
+      int? selectedMemberId = _selectedMemberId;
+      var selectedPoints = _selectedMemberPoints;
+
+      if (members.isNotEmpty) {
+        selectedMemberId ??=
+            members.firstWhere(
+                  (member) => member['id'] == user?.id,
+                  orElse: () => members.first,
+                )['id']
+                as int?;
+
+        final selectedMember = members.firstWhere(
+          (member) => member['id'] == selectedMemberId,
+          orElse: () => <String, dynamic>{'points': 0},
+        );
+        selectedPoints = selectedMember['points'] as int? ?? 0;
+      } else {
+        selectedMemberId = null;
+        selectedPoints = user?.points ?? 0;
+      }
+
+      final totalPages = math.max(
+        1,
+        (items.length + _pageSize - 1) ~/ _pageSize,
+      );
+      final clampedPageIndex = _pageIndex.clamp(0, totalPages - 1);
+
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(items);
+        _myItems
+          ..clear()
+          ..addAll(myItems);
+        _members
+          ..clear()
+          ..addAll(members);
+        _selectedMemberId = selectedMemberId;
+        _selectedMemberPoints = selectedPoints;
+        _pageIndex = clampedPageIndex;
+      });
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showFriendlyApiErrorSnackBar(
+        context,
+        error,
+        fallbackMessage: '加载商店失败，请稍后重试',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
     }
   }
 
-  Future<void> _equipItem(int userItemId, bool equip) async {
+  int get _totalPages =>
+      math.max(1, (_items.length + _pageSize - 1) ~/ _pageSize);
+
+  List<Map<String, dynamic>?> get _currentPageSlots {
+    final start = _pageIndex * _pageSize;
+    final end = math.min(start + _pageSize, _items.length);
+    final pageItems = start < end
+        ? _items.sublist(start, end)
+        : const <Map<String, dynamic>>[];
+
+    return List<Map<String, dynamic>?>.generate(
+      _pageSize,
+      (index) => index < pageItems.length ? pageItems[index] : null,
+    );
+  }
+
+  bool _isOwned(Map<String, dynamic> item) {
+    if (item['owned'] == true) {
+      return true;
+    }
+
+    final itemId = _toInt(item['id']);
+    if (itemId == null) {
+      return false;
+    }
+
+    for (final myItem in _myItems) {
+      final ownedId = _toInt(myItem['item_id']) ?? _toInt(myItem['id']);
+      if (ownedId == itemId) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  Future<void> _buyItem(Map<String, dynamic> item) async {
+    final itemId = _toInt(item['id']);
+    final name = (item['name'] ?? '未知道具').toString();
+    final price = _toInt(item['price']) ?? 0;
+
+    if (itemId == null) {
+      return;
+    }
+
+    if (_selectedMemberPoints < price) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('积分不足，先去完成任务吧')));
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('确认购买'),
+          content: Text('使用 $price 积分购买「$name」？'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('购买'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true) {
+      return;
+    }
+
     try {
       final dio = ref.read(apiClientProvider).dio;
-      await dio.post('/api/shop/${equip ? 'equip' : 'unequip'}/$userItemId');
+      final data = <String, dynamic>{'item_id': itemId};
+      if (_selectedMemberId != null) {
+        data['for_user_id'] = _selectedMemberId;
+      }
+
+      final response = await dio.post('/api/shop/buy', data: data);
+      await ref.read(authProvider.notifier).refreshUser();
       await _loadData();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(equip ? '装备成功' : '卸下成功')));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('操作失败: $e')));
+
+      if (!mounted) {
+        return;
+      }
+
+      final remaining = response.data['remaining_points'];
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('购买成功，剩余积分：$remaining')));
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showFriendlyApiErrorSnackBar(
+        context,
+        error,
+        fallbackMessage: '购买失败，请稍后重试',
+      );
     }
+  }
+
+  Future<void> _onSlotTap(Map<String, dynamic>? item) async {
+    if (item == null) {
+      return;
+    }
+
+    if (_isOwned(item)) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('已拥有该商品，可在背包中查看')));
+      return;
+    }
+
+    await _buyItem(item);
+  }
+
+  void _prevPage() {
+    if (_pageIndex <= 0) {
+      return;
+    }
+    setState(() {
+      _pageIndex -= 1;
+    });
+  }
+
+  void _nextPage() {
+    if (_pageIndex >= _totalPages - 1) {
+      return;
+    }
+    setState(() {
+      _pageIndex += 1;
+    });
   }
 
   @override
@@ -146,758 +333,455 @@ class _ShopScreenState extends ConsumerState<ShopScreen> with SingleTickerProvid
     final isLoggedIn = authState.isAuthenticated;
 
     return Scaffold(
-      backgroundColor: _AppColors.background,
-      body: Column(
+      backgroundColor: _ShopPalette.softGreen,
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          // 岛屿主题头部
-          _ShopHeader(
-            isLoggedIn: isLoggedIn,
-            points: _selectedMemberPoints,
-            members: _members,
-            selectedMemberId: _selectedMemberId,
-            onMemberChanged: (id) {
-              final member = _members.firstWhere((m) => m['id'] == id, orElse: () => {'points': 0});
-              setState(() {
-                _selectedMemberId = id;
-                _selectedMemberPoints = member['points'] ?? 0;
-              });
-              _loadData();
-            },
-          ),
-          // Tab 栏
-          Container(
-            color: _AppColors.background,
-            child: TabBar(
-              controller: _tabController,
-              labelColor: _AppColors.primary,
-              unselectedLabelColor: _AppColors.onSurfaceVariant,
-              indicatorColor: _AppColors.primary,
-              tabs: const [
-                Tab(icon: Text('🏪', style: TextStyle(fontSize: 20)), text: '商店'),
-                Tab(icon: Text('🎒', style: TextStyle(fontSize: 20)), text: '背包'),
-              ],
+          Positioned.fill(
+            child: Image.asset(
+              _backgroundAsset,
+              fit: BoxFit.cover,
+              alignment: Alignment.center,
+              filterQuality: FilterQuality.high,
             ),
           ),
-          // 内容区域
-          if (!isLoggedIn)
-            Expanded(child: _buildGuestContent())
-          else
-            Expanded(
-              child: TabBarView(
-                controller: _tabController,
-                children: [
-                  _buildShopTab(),
-                  _buildBagTab(),
-                ],
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.white.withValues(alpha: 0.12),
+                      Colors.white.withValues(alpha: 0.02),
+                    ],
+                  ),
+                ),
               ),
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGuestContent() {
-    return const Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _ClayIcon(icon: Icons.store, size: 80),
-          SizedBox(height: 16),
-          Text('登录后可使用商店', style: TextStyle(fontSize: 18, color: _AppColors.onSurface, fontWeight: FontWeight.w600)),
-          SizedBox(height: 8),
-          Text('购买装扮让你的宠物更可爱', style: TextStyle(color: _AppColors.onSurfaceVariant)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildShopTab() {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-
-    return Column(
-      children: [
-        // 搜索栏
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Expanded(
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: _AppColors.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _AppColors.primary.withAlpha(20),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
+          ),
+          SafeArea(
+            child: FadeTransition(
+              opacity: _fadeAnimation,
+              child: SlideTransition(
+                position: _slideAnimation,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                  child: Column(
+                    children: [
+                      _buildTopInfo(isLoggedIn: isLoggedIn),
+                      const SizedBox(height: 6),
+                      Expanded(
+                        child: isLoggedIn
+                            ? _buildShopBody()
+                            : _buildGuestState(),
                       ),
                     ],
                   ),
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: '搜索商品...',
-                      prefixIcon: const Icon(Icons.search, color: _AppColors.onSurfaceVariant),
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      suffixIcon: _searchController.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear, size: 18),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() {});
-                              },
-                            )
-                          : null,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTopInfo({required bool isLoggedIn}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _ShopPalette.woodDark.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        children: [
+          const Text(
+            '商店',
+            style: TextStyle(
+              color: _ShopPalette.text,
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const Spacer(),
+          if (isLoggedIn && _members.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: _MemberDropdown(
+                members: _members,
+                selectedMemberId: _selectedMemberId,
+                onChanged: (memberId) {
+                  if (memberId == null) {
+                    return;
+                  }
+                  final member = _members.firstWhere(
+                    (item) => item['id'] == memberId,
+                    orElse: () => const <String, dynamic>{'points': 0},
+                  );
+                  setState(() {
+                    _selectedMemberId = memberId;
+                    _selectedMemberPoints = _toInt(member['points']) ?? 0;
+                    _pageIndex = 0;
+                  });
+                  _loadData();
+                },
+              ),
+            ),
+          if (isLoggedIn)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: _ShopPalette.paper,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: _ShopPalette.woodDark.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.bolt_rounded,
+                    size: 15,
+                    color: _ShopPalette.text,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    _selectedMemberPoints.toString(),
+                    style: const TextStyle(
+                      color: _ShopPalette.text,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
                     ),
-                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(width: 6),
+          IconButton(
+            onPressed: _loading ? null : _loadData,
+            icon: _loading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded),
+            color: _ShopPalette.text,
+            tooltip: '刷新',
+            visualDensity: VisualDensity.compact,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildShopBody() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isTablet = constraints.maxWidth >= 760;
+
+        return Column(
+          children: [
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: isTablet ? 760 : 520),
+                  child: AspectRatio(
+                    aspectRatio: 1024 / 1536,
+                    child: _buildStallScene(),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              _SmallClayButton(
-                icon: _isGridView ? Icons.grid_view : Icons.view_list,
-                color: _AppColors.primary,
-                onPressed: () => setState(() => _isGridView = !_isGridView),
+            ),
+            const SizedBox(height: 10),
+            _buildPagerControls(),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildStallScene() {
+    final slots = _currentPageSlots;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final height = constraints.maxHeight;
+
+        Widget pos({
+          required double left,
+          required double top,
+          required double w,
+          required double h,
+          required Widget child,
+        }) {
+          return Positioned(
+            left: width * left,
+            top: height * top,
+            width: width * w,
+            height: height * h,
+            child: child,
+          );
+        }
+
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: Image.asset(
+                _storeAsset,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
               ),
-            ],
+            ),
+            pos(
+              left: 0.194,
+              top: 0.246,
+              w: 0.284,
+              h: 0.150,
+              child: _buildStoreSlotCard(slots[0]),
+            ),
+            pos(
+              left: 0.522,
+              top: 0.246,
+              w: 0.284,
+              h: 0.150,
+              child: _buildStoreSlotCard(slots[1]),
+            ),
+            pos(
+              left: 0.194,
+              top: 0.418,
+              w: 0.284,
+              h: 0.150,
+              child: _buildStoreSlotCard(slots[2]),
+            ),
+            pos(
+              left: 0.522,
+              top: 0.418,
+              w: 0.284,
+              h: 0.150,
+              child: _buildStoreSlotCard(slots[3]),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildStoreSlotCard(Map<String, dynamic>? item) {
+    if (item == null) {
+      return const SizedBox.shrink();
+    }
+
+    final name = (item['name'] ?? '\u672A\u77E5\u9053\u5177').toString();
+    final emoji = (item['emoji'] ?? '\u{1F381}').toString();
+    final price = _toInt(item['price']) ?? 0;
+    final owned = _isOwned(item);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _onSlotTap(item),
+        borderRadius: BorderRadius.circular(12),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: _ShopPalette.paper.withValues(alpha: 0.95),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: _ShopPalette.woodDark.withValues(alpha: 0.18),
+              width: 1.0,
+            ),
           ),
-        ),
-        // 分类标签
-        SizedBox(
-          height: 44,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            itemCount: _categories.length,
-            itemBuilder: (context, index) {
-              final cat = _categories[index];
-              final selected = _selectedCategory == cat['key'];
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: _CategoryChip(
-                  icon: cat['icon'] as String,
-                  label: cat['label'] as String,
-                  selected: selected,
-                  onTap: () {
-                    setState(() => _selectedCategory = cat['key'] as String);
-                    _loadData();
-                  },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(emoji, style: const TextStyle(fontSize: 30)),
+                const SizedBox(height: 2),
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: _ShopPalette.text,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-              );
-            },
+                const SizedBox(height: 2),
+                Text(
+                  owned ? '\u5DF2\u62E5\u6709' : '$price \u79EF\u5206',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: owned ? _ShopPalette.greenDark : _ShopPalette.green,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 8),
-        // 商品列表
-        Expanded(
-          child: _isGridView ? _buildGridShop() : _buildListShop(),
+      ),
+    );
+  }
+
+  Widget _buildPagerControls() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        _PagerButton(
+          icon: Icons.chevron_left_rounded,
+          enabled: _pageIndex > 0,
+          onTap: _prevPage,
+        ),
+        Text(
+          '${_pageIndex + 1} / $_totalPages 页',
+          style: const TextStyle(
+            color: _ShopPalette.text,
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            shadows: [Shadow(color: Colors.white, blurRadius: 6)],
+          ),
+        ),
+        _PagerButton(
+          icon: Icons.chevron_right_rounded,
+          enabled: _pageIndex < _totalPages - 1,
+          onTap: _nextPage,
         ),
       ],
     );
   }
 
-  Widget _buildGridShop() {
-    return GridView.builder(
-      padding: const EdgeInsets.all(12),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 0.85,
-      ),
-      itemCount: _items.length,
-      itemBuilder: (context, index) {
-        final item = _items[index];
-        final owned = item['owned'] == true;
-        return _ShopItemCard(
-          emoji: item['emoji'] ?? '🎁',
-          name: item['name'],
-          description: item['description'] ?? '',
-          price: item['price'],
-          owned: owned,
-          onBuy: owned ? null : () => _buyItem(item['id'], item['name'], item['price']),
-        );
-      },
-    );
-  }
-
-  Widget _buildListShop() {
-    return ListView.builder(
-      padding: const EdgeInsets.all(12),
-      itemCount: _items.length,
-      itemBuilder: (context, index) {
-        final item = _items[index];
-        final owned = item['owned'] == true;
-        return _ShopItemListTile(
-          emoji: item['emoji'] ?? '🎁',
-          name: item['name'],
-          description: item['description'] ?? '',
-          price: item['price'],
-          owned: owned,
-          onBuy: owned ? null : () => _buyItem(item['id'], item['name'], item['price']),
-        );
-      },
-    );
-  }
-
-  Widget _buildBagTab() {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_myItems.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+  Widget _buildGuestState() {
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.all(24),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.76),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: _ShopPalette.woodDark.withValues(alpha: 0.2),
+          ),
+        ),
+        child: const Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('🎒', style: TextStyle(fontSize: 64)),
-            const SizedBox(height: 16),
-            const Text('背包为空', style: TextStyle(fontSize: 16, color: _AppColors.onSurfaceVariant)),
-            const SizedBox(height: 8),
-            _ClayButton(
-              icon: Icons.store,
-              label: '去商店看看',
-              onPressed: () => _tabController.animateTo(0),
+            Icon(
+              Icons.storefront_rounded,
+              size: 42,
+              color: _ShopPalette.woodDark,
+            ),
+            SizedBox(height: 10),
+            Text(
+              '登录后可进入商店',
+              style: TextStyle(
+                color: _ShopPalette.text,
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            SizedBox(height: 6),
+            Text(
+              '可浏览四宫格商品并按页翻动',
+              style: TextStyle(
+                color: _ShopPalette.muted,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ),
-      );
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: _myItems.length,
-      itemBuilder: (context, index) {
-        final item = _myItems[index];
-        final equipped = item['equipped'] == true;
-        return _BagItemCard(
-          emoji: item['item_emoji'] ?? '🎁',
-          name: item['item_name'] ?? '',
-          category: item['category'] ?? '',
-          equipped: equipped,
-          onEquip: () => _equipItem(item['id'], !equipped),
-        );
-      },
+      ),
     );
   }
 }
 
-// ============ 商店主题组件 ============
-
-class _ShopHeader extends StatelessWidget {
-  final bool isLoggedIn;
-  final int points;
-  final List<dynamic> members;
-  final int? selectedMemberId;
-  final ValueChanged<int?> onMemberChanged;
-
-  const _ShopHeader({
-    required this.isLoggedIn,
-    required this.points,
+class _MemberDropdown extends StatelessWidget {
+  const _MemberDropdown({
     required this.members,
     required this.selectedMemberId,
-    required this.onMemberChanged,
+    required this.onChanged,
   });
+
+  final List<Map<String, dynamic>> members;
+  final int? selectedMemberId;
+  final ValueChanged<int?> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [_AppColors.secondaryContainer, _AppColors.onPrimary],
-        ),
-        borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(32),
-          bottomRight: Radius.circular(32),
-        ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: _ShopPalette.paper,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _ShopPalette.woodDark.withValues(alpha: 0.2)),
       ),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    '🏝️ 宠物精品店',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      color: _AppColors.secondary,
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          value: selectedMemberId,
+          borderRadius: BorderRadius.circular(16),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          icon: const Icon(Icons.expand_more, color: _ShopPalette.muted),
+          items: members
+              .map(
+                (member) => DropdownMenuItem<int>(
+                  value: member['id'] as int,
+                  child: Text(
+                    (member['nickname'] ?? '').toString(),
+                    style: const TextStyle(
+                      color: _ShopPalette.text,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (isLoggedIn)
-                    Row(
-                      children: [
-                        if (members.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            decoration: BoxDecoration(
-                              color: _AppColors.surface,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: DropdownButton<int>(
-                              value: selectedMemberId,
-                              underline: const SizedBox(),
-                              isDense: true,
-                              items: members.map<DropdownMenuItem<int>>((m) => DropdownMenuItem(
-                                value: m['id'] as int,
-                                child: Text(m['nickname'], style: const TextStyle(fontSize: 12)),
-                              )).toList(),
-                              onChanged: onMemberChanged,
-                            ),
-                          ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: _AppColors.surface,
-                            borderRadius: BorderRadius.circular(14),
-                            boxShadow: [
-                              BoxShadow(
-                                color: _AppColors.secondary.withAlpha(40),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            children: [
-                              const Text('💰', style: TextStyle(fontSize: 16)),
-                              const SizedBox(width: 4),
-                              Text(
-                                '$points',
-                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _AppColors.secondary),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              )
+              .toList(),
+          onChanged: onChanged,
         ),
       ),
     );
   }
 }
 
-class _CategoryChip extends StatelessWidget {
-  final String icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _CategoryChip({
+class _PagerButton extends StatelessWidget {
+  const _PagerButton({
     required this.icon,
-    required this.label,
-    required this.selected,
+    required this.enabled,
     required this.onTap,
   });
 
+  final IconData icon;
+  final bool enabled;
+  final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
+    return InkWell(
+      onTap: enabled ? onTap : null,
+      borderRadius: BorderRadius.circular(999),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        width: 56,
+        height: 56,
         decoration: BoxDecoration(
-          color: selected ? _AppColors.primaryContainer : _AppColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: (selected ? _AppColors.primary : _AppColors.onSurface).withAlpha(25),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          color: Colors.white.withValues(alpha: enabled ? 0.96 : 0.60),
+          shape: BoxShape.circle,
+          border: Border.all(color: _ShopPalette.woodDark, width: 2),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(icon, style: const TextStyle(fontSize: 14)),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: selected ? _AppColors.primary : _AppColors.onSurface,
-              ),
-            ),
-          ],
+        child: Icon(
+          icon,
+          size: 34,
+          color: enabled ? _ShopPalette.text : _ShopPalette.muted,
         ),
       ),
-    );
-  }
-}
-
-class _ShopItemCard extends StatelessWidget {
-  final String emoji;
-  final String name;
-  final String description;
-  final int price;
-  final bool owned;
-  final VoidCallback? onBuy;
-
-  const _ShopItemCard({
-    required this.emoji,
-    required this.name,
-    required this.description,
-    required this.price,
-    required this.owned,
-    this.onBuy,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: _AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: _AppColors.primary.withAlpha(20),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(emoji, style: const TextStyle(fontSize: 44)),
-            const SizedBox(height: 8),
-            Text(
-              name,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _AppColors.onSurface),
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (description.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(
-                description,
-                style: const TextStyle(fontSize: 11, color: _AppColors.onSurfaceVariant),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-            const SizedBox(height: 10),
-            if (owned)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                decoration: BoxDecoration(
-                  color: _AppColors.primaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Text('已拥有', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _AppColors.primary)),
-              )
-            else
-              _BuyButton(price: price, onPressed: onBuy),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ShopItemListTile extends StatelessWidget {
-  final String emoji;
-  final String name;
-  final String description;
-  final int price;
-  final bool owned;
-  final VoidCallback? onBuy;
-
-  const _ShopItemListTile({
-    required this.emoji,
-    required this.name,
-    required this.description,
-    required this.price,
-    required this.owned,
-    this.onBuy,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: _AppColors.primary.withAlpha(20),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: _AppColors.secondaryContainer.withAlpha(100),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Center(child: Text(emoji, style: const TextStyle(fontSize: 28))),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _AppColors.onSurface)),
-                if (description.isNotEmpty)
-                  Text(description, style: const TextStyle(fontSize: 12, color: _AppColors.onSurfaceVariant)),
-              ],
-            ),
-          ),
-          if (owned)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: _AppColors.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Text('已拥有', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _AppColors.primary)),
-            )
-          else
-            _BuyButton(price: price, onPressed: onBuy),
-        ],
-      ),
-    );
-  }
-}
-
-class _BuyButton extends StatelessWidget {
-  final int price;
-  final VoidCallback? onPressed;
-
-  const _BuyButton({required this.price, this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onPressed,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: onPressed != null ? _AppColors.secondaryContainer : _AppColors.surfaceContainer,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: onPressed != null
-              ? [
-                  BoxShadow(
-                    color: _AppColors.secondary.withAlpha(40),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('💰', style: TextStyle(fontSize: 14)),
-            const SizedBox(width: 4),
-            Text(
-              '$price',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: onPressed != null ? _AppColors.secondary : _AppColors.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BagItemCard extends StatelessWidget {
-  final String emoji;
-  final String name;
-  final String category;
-  final bool equipped;
-  final VoidCallback onEquip;
-
-  const _BagItemCard({
-    required this.emoji,
-    required this.name,
-    required this.category,
-    required this.equipped,
-    required this.onEquip,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: equipped ? _AppColors.primaryContainer.withAlpha(100) : _AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: (equipped ? _AppColors.primary : _AppColors.onSurface).withAlpha(20),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: equipped ? _AppColors.primaryContainer : _AppColors.secondaryContainer.withAlpha(100),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Center(child: Text(emoji, style: const TextStyle(fontSize: 28))),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _AppColors.onSurface)),
-                Text(category, style: const TextStyle(fontSize: 12, color: _AppColors.onSurfaceVariant)),
-              ],
-            ),
-          ),
-          _ClayButton(
-            icon: equipped ? Icons.check : Icons.auto_awesome,
-            label: equipped ? '已装备' : '装备',
-            color: equipped ? _AppColors.primary : _AppColors.tertiary,
-            onPressed: onEquip,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ClayButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onPressed;
-
-  const _ClayButton({
-    required this.icon,
-    required this.label,
-    this.color = _AppColors.primary,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: _AppColors.surface,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: color.withAlpha(40),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 4),
-              Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SmallClayButton extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final VoidCallback onPressed;
-
-  const _SmallClayButton({
-    required this.icon,
-    required this.color,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: _AppColors.surface,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: color.withAlpha(30),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Icon(icon, size: 20, color: color),
-        ),
-      ),
-    );
-  }
-}
-
-class _ClayIcon extends StatelessWidget {
-  final IconData icon;
-  final double size;
-
-  const _ClayIcon({required this.icon, required this.size});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: _AppColors.surfaceContainer,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: _AppColors.secondary.withAlpha(30),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Icon(icon, size: size * 0.5, color: _AppColors.onSurfaceVariant),
     );
   }
 }

@@ -5,7 +5,7 @@
 HomePets — a family pet-raising system built to improve parent-child interaction through task-based pet feeding and leveling.
 
 - **Backend**: Python 3.12+, FastAPI, SQLModel, PostgreSQL, uv (package manager), Docker
-- **Frontend**: Flutter (latest stable)
+- **Frontend**: Flutter (latest stable), Riverpod, GoRouter, Dio
 - **Methodology**: TDD-driven, clean code, best practices
 
 ---
@@ -19,17 +19,19 @@ backend/          # Python FastAPI backend
     models/       # SQLModel models
     schemas/      # Pydantic/SQLModel request/response schemas
     services/     # Business logic
-    core/         # Config, security, dependencies
-    tests/        # Pytest tests
+    core/         # Config, security, dependencies, database
+    tests/        # Pytest tests (conftest.py has fixtures)
   pyproject.toml  # uv / Python project config
   Dockerfile
 
 app/              # Flutter frontend
   lib/
+    core/         # Router, constants
     models/
-    screens/
-    services/
-    widgets/
+    screens/      # Grouped by feature (auth/, family/, pet/, tasks/, shop/, etc.)
+    services/     # API service layer
+    providers/    # Riverpod providers
+    widgets/      # Reusable widgets
   test/           # Flutter tests
   pubspec.yaml
 ```
@@ -115,7 +117,7 @@ dart format lib/ test/
 - All public functions must have full type annotations (parameters + return).
 - Use `SQLModel` for both ORM models and request/response schemas where possible.
 - Prefer `model_validate()` over manual parsing.
-- Use `Optional[X]` (Python 3.10+ style `X | None`) for nullable fields.
+- Use `X | None` (Python 3.10+ style) for nullable fields, not `Optional[X]`.
 
 ### Error Handling
 - Raise `HTTPException` in route handlers for API errors.
@@ -145,7 +147,7 @@ dart format lib/ test/
 - Keep widgets small; extract reusable parts into `widgets/`.
 
 ### State Management
-- Use the project's chosen state management consistently (Provider, Riverpod, or Bloc — decide early and stick with it).
+- Use **Riverpod** consistently (flutter_riverpod). Providers go in `providers/`.
 - Avoid business logic in widget `build()` methods.
 
 ### Error Handling
@@ -164,7 +166,7 @@ dart format lib/ test/
 
 ### Backend
 - Test files mirror source structure: `app/models/pet.py` → `app/tests/test_models_pet.py` or `app/tests/test_pets.py`.
-- Use `pytest` fixtures for DB sessions and test clients.
+- Use `pytest` fixtures for DB sessions and test clients (see `conftest.py`).
 - Use `factory` patterns or fixture helpers for creating test data.
 - Test naming: `test_<action>_<expected_result>` (e.g., `test_feed_pet_increases_level`).
 - Each test should be independent; use transactions/rollbacks for DB isolation.
@@ -173,6 +175,7 @@ dart format lib/ test/
 - Test files mirror lib structure: `lib/widgets/pet_card.dart` → `test/widgets/pet_card_test.dart`.
 - Use `widget_test.dart` for widget tests, `*_test.dart` for unit tests.
 - Follow `given-when-then` or `Arrange-Act-Assert` pattern.
+- Use `mocktail` for mocking dependencies.
 
 ---
 

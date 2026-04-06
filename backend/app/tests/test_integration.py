@@ -1,4 +1,4 @@
-"""Integration test: full flow from registration to pet hatching."""
+"""Integration test: full flow from registration to pet growth."""
 
 from fastapi.testclient import TestClient
 from sqlmodel import Session
@@ -33,7 +33,7 @@ def test_full_flow(client: TestClient, db: Session) -> None:
         headers=headers,
     )
     assert child_resp.status_code == 201
-    child_resp.json()["id"]  # child_id not used but verify it exists
+    child_resp.json()["id"]
 
     # 5. Verify admin has an egg
     pets_resp = client.get(f"/api/families/{family_id}/pets", headers=headers)
@@ -61,7 +61,7 @@ def test_full_flow(client: TestClient, db: Session) -> None:
     # 8. Create task
     task_resp = client.post(
         "/api/tasks",
-        json={"title": "打扫房间", "description": "整理自己的房间", "points": 80},
+        json={"title": "打扫房间", "points": 80},
         headers=headers,
     )
     assert task_resp.status_code == 201

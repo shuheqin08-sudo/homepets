@@ -45,9 +45,9 @@ class _QuestHubScreenState extends ConsumerState<QuestHubScreen> {
       });
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('加载任务失败: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('加载任务失败: $e')));
       }
     } finally {
       setState(() => _loading = false);
@@ -143,13 +143,10 @@ class _QuestHubScreenState extends ConsumerState<QuestHubScreen> {
           const SizedBox(height: 16),
           Text(
             description,
-            style: TextStyle(
-              fontSize: 16,
-              color: _AppColors.onSurfaceVariant,
-            ),
+            style: TextStyle(fontSize: 16, color: _AppColors.onSurfaceVariant),
           ),
           const SizedBox(height: 20),
-          _buildDetailRow('奖励经验', '$experience XP'),
+          _buildDetailRow('奖励经验', '$experience 经验值'),
           if (createdAt.isNotEmpty) _buildDetailRow('创建时间', createdAt),
           if (deadline.isNotEmpty) _buildDetailRow('截止时间', deadline),
           const SizedBox(height: 20),
@@ -181,16 +178,11 @@ class _QuestHubScreenState extends ConsumerState<QuestHubScreen> {
               color: _AppColors.onSurfaceVariant,
             ),
           ),
-          Text(
-            value,
-            style: TextStyle(color: _AppColors.onSurface),
-          ),
+          Text(value, style: TextStyle(color: _AppColors.onSurface)),
         ],
       ),
     );
   }
-
-
 
   @override
   Widget build(BuildContext context) {
@@ -206,9 +198,7 @@ class _QuestHubScreenState extends ConsumerState<QuestHubScreen> {
           backgroundColor: _AppColors.primary,
           foregroundColor: _AppColors.onPrimary,
         ),
-        body: const Center(
-          child: Text('请先登录以查看任务'),
-        ),
+        body: const Center(child: Text('请先登录以查看任务')),
       );
     }
 
@@ -220,9 +210,7 @@ class _QuestHubScreenState extends ConsumerState<QuestHubScreen> {
           backgroundColor: _AppColors.primary,
           foregroundColor: _AppColors.onPrimary,
         ),
-        body: const Center(
-          child: Text('请先加入家庭组以开始冒险'),
-        ),
+        body: const Center(child: Text('请先加入家庭组以开始冒险')),
       );
     }
 
@@ -233,92 +221,84 @@ class _QuestHubScreenState extends ConsumerState<QuestHubScreen> {
         backgroundColor: _AppColors.primary,
         foregroundColor: _AppColors.onPrimary,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _loadQuests,
-          ),
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _loadQuests),
         ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _quests.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+          ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Text('🏝️', style: TextStyle(fontSize: 64)),
+                  const SizedBox(height: 16),
+                  Text(
+                    '暂无冒险任务',
+                    style: TextStyle(
+                      fontSize: 18,
+                      color: _AppColors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '创建你的第一个任务开始冒险吧！',
+                    style: TextStyle(color: _AppColors.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                // 判断是否为iPad或大屏幕
+                final isTablet = constraints.maxWidth > 600;
+
+                if (isTablet) {
+                  // iPad分栏布局
+                  return Row(
                     children: [
-                      const Text(
-                        '🏝️',
-                        style: TextStyle(fontSize: 64),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        '暂无冒险任务',
-                        style: TextStyle(
-                          fontSize: 18,
-                          color: _AppColors.onSurfaceVariant,
+                      // 左侧任务列表
+                      Expanded(
+                        flex: 2,
+                        child: Column(
+                          children: [
+                            _buildStatsBar(),
+                            Expanded(
+                              child: ListView.builder(
+                                itemCount: _quests.length,
+                                itemBuilder: (context, index) {
+                                  return _buildQuestCard(_quests[index], index);
+                                },
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '创建你的第一个任务开始冒险吧！',
-                        style: TextStyle(
-                          color: _AppColors.onSurfaceVariant,
+                      // 右侧任务详情
+                      Expanded(
+                        flex: 3,
+                        child: _buildQuestDetail(_quests[_selectedQuestIndex]),
+                      ),
+                    ],
+                  );
+                } else {
+                  // 移动端单列布局
+                  return Column(
+                    children: [
+                      _buildStatsBar(),
+                      Expanded(
+                        child: ListView.builder(
+                          itemCount: _quests.length,
+                          itemBuilder: (context, index) {
+                            return _buildQuestCard(_quests[index], index);
+                          },
                         ),
                       ),
                     ],
-                  ),
-                )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    // 判断是否为iPad或大屏幕
-                    final isTablet = constraints.maxWidth > 600;
-
-                    if (isTablet) {
-                      // iPad分栏布局
-                      return Row(
-                        children: [
-                          // 左侧任务列表
-                          Expanded(
-                            flex: 2,
-                            child: Column(
-                              children: [
-                                _buildStatsBar(),
-                                Expanded(
-                                  child: ListView.builder(
-                                    itemCount: _quests.length,
-                                    itemBuilder: (context, index) {
-                                      return _buildQuestCard(_quests[index], index);
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          // 右侧任务详情
-                          Expanded(
-                            flex: 3,
-                            child: _buildQuestDetail(_quests[_selectedQuestIndex]),
-                          ),
-                        ],
-                      );
-                    } else {
-                      // 移动端单列布局
-                      return Column(
-                        children: [
-                          _buildStatsBar(),
-                          Expanded(
-                            child: ListView.builder(
-                              itemCount: _quests.length,
-                              itemBuilder: (context, index) {
-                                return _buildQuestCard(_quests[index], index);
-                              },
-                            ),
-                          ),
-                        ],
-                      );
-                    }
-                  },
-                ),
+                  );
+                }
+              },
+            ),
       floatingActionButton: FloatingActionButton(
         onPressed: () {
           // 创建新任务逻辑
@@ -336,7 +316,9 @@ class _QuestHubScreenState extends ConsumerState<QuestHubScreen> {
       final date = DateTime.tryParse(createdAt);
       if (date == null) return false;
       final today = DateTime.now();
-      return date.year == today.year && date.month == today.month && date.day == today.day;
+      return date.year == today.year &&
+          date.month == today.month &&
+          date.day == today.day;
     }).length;
 
     final weeklyCompleted = _quests.where((q) {
@@ -377,14 +359,9 @@ class _QuestHubScreenState extends ConsumerState<QuestHubScreen> {
         ),
         Text(
           label,
-          style: TextStyle(
-            fontSize: 12,
-            color: _AppColors.onSurfaceVariant,
-          ),
+          style: TextStyle(fontSize: 12, color: _AppColors.onSurfaceVariant),
         ),
       ],
     );
   }
-
-
 }

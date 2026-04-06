@@ -18,7 +18,7 @@ class EnhancedHomeScreen extends ConsumerStatefulWidget {
 class _EnhancedHomeScreenState extends ConsumerState<EnhancedHomeScreen> {
   List<Pet> _pets = [];
   bool _loading = false;
-  String _familyName = 'HomePets';
+  String _familyName = '家庭宠物';
   int _coins = 0;
   Map<int, List<dynamic>> _equippedItems = {};
   int _dailyQuestProgress = 0;
@@ -43,7 +43,7 @@ class _EnhancedHomeScreenState extends ConsumerState<EnhancedHomeScreen> {
       ]);
       setState(() {
         _pets = (results[0].data as List).map((e) => Pet.fromJson(e)).toList();
-        _familyName = results[1].data['family_name'] ?? 'HomePets';
+        _familyName = results[1].data['family_name'] ?? '家庭宠物';
         _coins = results[1].data['coins'] ?? 0;
         final equipped = results[2].data as Map<String, dynamic>;
         _equippedItems = {};
@@ -143,7 +143,7 @@ class _EnhancedHomeScreenState extends ConsumerState<EnhancedHomeScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F5F5),
       appBar: AppBar(
-        title: const Text('HomePets'),
+        title: const Text('家庭宠物'),
         backgroundColor: Colors.orange,
         foregroundColor: Colors.white,
       ),
@@ -178,7 +178,7 @@ class _EnhancedHomeScreenState extends ConsumerState<EnhancedHomeScreen> {
         title: Row(
           children: [
             const Text(
-              'HomePets',
+              '家庭宠物',
               style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
@@ -259,10 +259,9 @@ class _EnhancedHomeScreenState extends ConsumerState<EnhancedHomeScreen> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       elevation: 2,
       child: InkWell(
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => PetDetailScreen(pet: pet)),
-        ).then((_) => _loadData()),
+        onTap: () => Navigator.of(context, rootNavigator: true)
+            .push(MaterialPageRoute(builder: (_) => PetDetailScreen(pet: pet)))
+            .then((_) => _loadData()),
         borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -315,7 +314,7 @@ class _EnhancedHomeScreenState extends ConsumerState<EnhancedHomeScreen> {
                         const Icon(Icons.star, color: Colors.amber, size: 16),
                         const SizedBox(width: 4),
                         Text(
-                          'LVL ${pet.level}',
+                          '等级 ${pet.level}',
                           style: const TextStyle(
                             color: Colors.amber,
                             fontWeight: FontWeight.bold,

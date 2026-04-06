@@ -77,6 +77,20 @@ def test_get_family_not_found(client: TestClient, db: Session) -> None:
     assert response.status_code == 404
 
 
+def test_update_family_name_success(client: TestClient, db: Session) -> None:
+    _create_admin(db)
+    token = _login(client)
+    me = _get_me(client, token)
+    family_id = me["family_id"]
+    response = client.put(
+        f"/api/families/{family_id}",
+        json={"name": "\u6211\u4eec\u7684\u5feb\u4e50\u5c0f\u5c4b"},
+        headers=_auth_header(token),
+    )
+    assert response.status_code == 200
+    assert response.json()["name"] == "\u6211\u4eec\u7684\u5feb\u4e50\u5c0f\u5c4b"
+
+
 # ── Add Member ──────────────────────────────────────────────────
 
 

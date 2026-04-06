@@ -29,4 +29,5 @@ class FamilyResponse(BaseModel):
 
 
 class FamilyUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
     pet_title: str | None = Field(default=None, min_length=1, max_length=50)

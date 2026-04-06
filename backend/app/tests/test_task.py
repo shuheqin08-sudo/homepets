@@ -23,7 +23,6 @@ def _setup_family(client: TestClient, db: Session) -> tuple[str, int, int]:
     ).json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    # Family is auto-created on login, get it from /me
     me = client.get("/api/auth/me", headers=headers).json()
     family_id = me["family_id"]
 
@@ -40,14 +39,13 @@ def _create_task(client: TestClient, token: str, family_id: int) -> Any:
     headers = {"Authorization": f"Bearer {token}"}
     resp = client.post(
         "/api/tasks",
-        json={"title": "打扫房间", "description": "整理自己的房间", "points": 20},
+        json={"title": "打扫房间", "points": 20},
         headers=headers,
     )
     return resp.json()
 
 
 def _get_admin_egg(client: TestClient, token: str, family_id: int) -> dict:
-    """Get the admin's auto-created egg."""
     headers = {"Authorization": f"Bearer {token}"}
     me = client.get("/api/auth/me", headers=headers).json()
     pets = client.get(f"/api/families/{family_id}/pets", headers=headers).json()
@@ -55,15 +53,12 @@ def _get_admin_egg(client: TestClient, token: str, family_id: int) -> dict:
     return eggs[0]
 
 
-# ── Create Task ─────────────────────────────────────────────────
-
-
 def test_create_task_success(client: TestClient, db: Session) -> None:
-    token, family_id, _ = _setup_family(client, db)
+    token, _, _ = _setup_family(client, db)
     headers = {"Authorization": f"Bearer {token}"}
     response = client.post(
         "/api/tasks",
-        json={"title": "打扫房间", "description": "整理自己的房间", "points": 20},
+        json={"title": "打扫房间", "points": 20},
         headers=headers,
     )
     assert response.status_code == 201
@@ -85,6 +80,73 @@ def test_list_tasks_success(client: TestClient, db: Session) -> None:
     response = client.get(f"/api/families/{family_id}/tasks", headers=headers)
     assert response.status_code == 200
     assert len(response.json()) == 2
+
+
+def test_list_tasks_success_after_completion(client: TestClient, db: Session) -> None:
+    token, family_id, _ = _setup_family(client, db)
+    headers = {"Authorization": f"Bearer {token}"}
+    task = client.post(
+        "/api/tasks",
+        json={"title": "浇花", "points": 10},
+        headers=headers,
+    ).json()
+
+    completion_response = client.post(
+        f"/api/tasks/{task['id']}/completions",
+        headers=headers,
+    )
+    assert completion_response.status_code == 201
+
+    response = client.get(f"/api/families/{family_id}/tasks", headers=headers)
+    assert response.status_code == 200
+    assert response.json()[0]["completed_today"] is True
+    assert response.json()[0]["completed_this_week"] is True
+
+
+def test_task_overview_counts_deleted_task_completions(client: TestClient, db: Session) -> None:
+    token, family_id, _ = _setup_family(client, db)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    first_task = client.post(
+        "/api/tasks",
+        json={"title": "任务一", "points": 10},
+        headers=headers,
+    ).json()
+    second_task = client.post(
+        "/api/tasks",
+        json={"title": "任务二", "points": 20},
+        headers=headers,
+    ).json()
+
+    first_completion = client.post(
+        f"/api/tasks/{first_task['id']}/completions",
+        headers=headers,
+    )
+    second_completion = client.post(
+        f"/api/tasks/{second_task['id']}/completions",
+        headers=headers,
+    )
+    assert first_completion.status_code == 201
+    assert second_completion.status_code == 201
+
+    delete_response = client.delete(f"/api/tasks/{first_task['id']}", headers=headers)
+    assert delete_response.status_code == 204
+
+    overview_response = client.get(
+        f"/api/families/{family_id}/tasks/overview",
+        headers=headers,
+    )
+    assert overview_response.status_code == 200
+    overview = overview_response.json()
+    assert overview["today_completed_count"] == 2
+    assert overview["week_completed_count"] == 2
+    assert len(overview["active_tasks"]) == 1
+
+    deleted_log = next(
+        log for log in overview["recent_completions"] if log["task_id"] == first_task["id"]
+    )
+    assert deleted_log["title"] == "任务一"
+    assert deleted_log["is_task_active"] is False
 
 
 def test_update_task_success(client: TestClient, db: Session) -> None:
@@ -111,9 +173,6 @@ def test_delete_task_success(client: TestClient, db: Session) -> None:
     assert response.status_code == 204
 
 
-# ── Submit Completion ───────────────────────────────────────────
-
-
 def test_submit_completion_success(client: TestClient, db: Session) -> None:
     token, family_id, _ = _setup_family(client, db)
     headers = {"Authorization": f"Bearer {token}"}
@@ -126,18 +185,13 @@ def test_submit_completion_success(client: TestClient, db: Session) -> None:
     assert data["status"] == "approved"
 
 
-# ── Review Completion ───────────────────────────────────────────
-
-
 def test_review_approve_feeds_pet(client: TestClient, db: Session) -> None:
     token, family_id, _ = _setup_family(client, db)
     headers = {"Authorization": f"Bearer {token}"}
 
-    # Admin has auto-created egg
     egg = _get_admin_egg(client, token, family_id)
     assert egg["experience"] == 0
 
-    # Create and complete a task worth 20 points (auto-approved, feeds pet)
     task = _create_task(client, token, family_id)
     assert task["points"] == 20
 
@@ -145,7 +199,6 @@ def test_review_approve_feeds_pet(client: TestClient, db: Session) -> None:
     assert comp_resp.status_code == 201
     assert comp_resp.json()["status"] == "approved"
 
-    # Check egg gained experience
     pet_check = client.get(f"/api/families/{family_id}/pets", headers=headers)
     my_egg = next(p for p in pet_check.json() if p["id"] == egg["id"])
     assert my_egg["experience"] == 20
@@ -186,4 +239,67 @@ def test_list_completions(client: TestClient, db: Session) -> None:
         headers=headers,
     )
     assert response.status_code == 200
-    assert len(response.json()) == 2
+    data = response.json()
+    assert len(data) == 2
+    assert data[0]["task_title"] is not None
+    assert "task_points" in data[0]
+    assert "task_is_active" in data[0]
+
+
+def test_list_quest_logs(client: TestClient, db: Session) -> None:
+    token, family_id, _ = _setup_family(client, db)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    task1 = client.post(
+        "/api/tasks",
+        json={"title": "收拾书桌", "points": 12},
+        headers=headers,
+    ).json()
+    task2 = client.post(
+        "/api/tasks",
+        json={"title": "周末远足", "points": 40},
+        headers=headers,
+    ).json()
+
+    client.post(f"/api/tasks/{task1['id']}/completions", headers=headers)
+    client.post(f"/api/tasks/{task2['id']}/completions", headers=headers)
+
+    response = client.get(
+        f"/api/families/{family_id}/quest-logs",
+        headers=headers,
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 2
+    assert data[0]["title"]
+    assert data[0]["points"] >= 0
+    assert "completed_at" in data[0]
+
+
+def test_quest_logs_keep_deleted_task_details(client: TestClient, db: Session) -> None:
+    token, family_id, _ = _setup_family(client, db)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    task = client.post(
+        "/api/tasks",
+        json={"title": "可追溯任务", "points": 18},
+        headers=headers,
+    ).json()
+
+    completion_response = client.post(
+        f"/api/tasks/{task['id']}/completions",
+        headers=headers,
+    )
+    assert completion_response.status_code == 201
+
+    delete_response = client.delete(f"/api/tasks/{task['id']}", headers=headers)
+    assert delete_response.status_code == 204
+
+    response = client.get(
+        f"/api/families/{family_id}/quest-logs",
+        headers=headers,
+    )
+    assert response.status_code == 200
+    log = next(item for item in response.json() if item["task_id"] == task["id"])
+    assert log["title"] == "可追溯任务"
+    assert log["is_task_active"] is False

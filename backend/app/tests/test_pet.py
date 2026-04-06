@@ -157,3 +157,26 @@ def test_feed_pet_levels_up(client: TestClient, db: Session) -> None:
     data = resp.json()
     assert data["experience"] == 100
     assert data["level"] == 2
+
+
+def test_pet_history_includes_feed_records(client: TestClient, db: Session) -> None:
+    token, family_id, _ = _setup_family(client, db)
+    headers = {"Authorization": f"Bearer {token}"}
+    pets = _get_pets(client, token, family_id)
+    egg = [p for p in pets if p["pet_form"] == "egg"][0]
+
+    feed_response = client.post(
+        f"/api/pets/{egg['id']}/feed",
+        json={"points": 20},
+        headers=headers,
+    )
+    assert feed_response.status_code == 200
+
+    history_response = client.get(f"/api/pets/{egg['id']}/history", headers=headers)
+    assert history_response.status_code == 200
+
+    history = history_response.json()
+    assert len(history) >= 1
+    assert history[0]["task_title"] == "喂养记录"
+    assert history[0]["points"] == 20
+    assert history[0]["event_type"] == "feed"

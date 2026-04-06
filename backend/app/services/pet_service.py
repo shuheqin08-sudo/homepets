@@ -12,7 +12,7 @@ LEVEL_THRESHOLDS = {
 
 MAX_LEVEL = 5
 
-PET_TYPES = ["cat", "dog", "rabbit", "bird", "turtle", "hamster", "fish", "fox", "panda", "dragon"]
+PET_TYPES = ["cat", "dog", "rabbit", "bird", "turtle", "hamster", "fish", "panda"]
 
 PET_EMOJIS = {
     "egg": "🥚",
@@ -23,9 +23,7 @@ PET_EMOJIS = {
     "turtle": "🐢",
     "hamster": "🐹",
     "fish": "🐠",
-    "fox": "🦊",
     "panda": "🐼",
-    "dragon": "🐉",
 }
 
 VALID_PET_TYPES = set(PET_TYPES)

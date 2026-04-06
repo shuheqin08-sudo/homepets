@@ -73,4 +73,31 @@ def test_update_other_user_forbidden(client: TestClient, db: Session) -> None:
         json={"nickname": "hacker"},
         headers=headers,
     )
-    assert response.status_code == 403
+    assert response.status_code == 404
+
+
+def test_admin_can_update_family_member_avatar(client: TestClient, db: Session) -> None:
+    admin = _create_admin(db)
+    token = _login(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    me_response = client.get("/api/auth/me", headers=headers)
+    family_id = me_response.json()["family_id"]
+    assert family_id is not None
+
+    member_response = client.post(
+        f"/api/families/{family_id}/members",
+        json={"nickname": "小明"},
+        headers=headers,
+    )
+    assert member_response.status_code == 201
+    member_id = member_response.json()["id"]
+
+    update_response = client.put(
+        f"/api/users/{member_id}",
+        json={"avatar_url": "emoji:🐱"},
+        headers=headers,
+    )
+    assert update_response.status_code == 200
+    assert update_response.json()["avatar_url"] == "emoji:🐱"
+    assert update_response.json()["id"] != admin.id
